@@ -40,7 +40,7 @@ jobs:
         include:
           - os: windows-latest
             python: "3.14"  # Sanity check latest Python on Windows
-          - os: macos-14
+          - os: macos-latest
             python: "3.14"  # Sanity check latest Python on Apple Silicon
     steps:
       - name: Harden the runner (Audit all outbound calls)
