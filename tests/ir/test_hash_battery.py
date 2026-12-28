@@ -948,6 +948,11 @@ MUST_EQUAL = [
         "let g = () { cluster('c') }; g().database('d').T | count",
     ),
     ("path-parentheses", "(database('d')).T | count", "database('d').T | count"),
+    (
+        "property-named-like-an-unrelated-let",
+        "let a = 1; T | where d.a == 1",
+        "let z = 1; T | where d.a == 1",
+    ),
     ("whitespace", "T | where a == 1", "T\n| where a==1"),
     ("trailing-comment", "T | where a == 1", "T | where a == 1 // note"),
     ("redundant-parens", "T | where a == 1", "T | where (a == 1)"),

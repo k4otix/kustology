@@ -2861,17 +2861,19 @@ class IRBuilder:
                         join_side=side,
                         span=span,
                     )
-                else:
-                    res = PathExpr(
-                        expression=self._visit_expr(expr_node),
-                        selector=self._visit_expr(sel_node),
-                        span=span,
+            if res is None:
+                selector = self._visit_expr(sel_node)
+                if isinstance(selector, LetValueRef):
+                    # A name after a dot belongs to what precedes it, so a
+                    # ``let`` that shares it does not bind it.
+                    selector = ColumnRef(
+                        name=selector.name,
+                        span=selector.span,
+                        result_type=selector.result_type,
+                        result_type_inner=selector.result_type_inner,
                     )
-            else:
                 res = PathExpr(
-                    expression=self._visit_expr(expr_node),
-                    selector=self._visit_expr(sel_node),
-                    span=span,
+                    expression=self._visit_expr(expr_node), selector=selector, span=span,
                 )
 
         elif kind == "ElementExpression":
