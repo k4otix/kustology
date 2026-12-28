@@ -8,12 +8,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- **`TableRef` and `FuncCallSource` keep every qualifier** (tier 2). `scope` holds each qualifying call that is not a one-literal `cluster` or `database`, and `FuncCallSource` gains `database` and `cluster`. `TableRef.database` is now unset for `database(d)`, whose variable it used to report as a name.
+- **`TableRef` and `FuncCallSource` keep every qualifier** (tier 2). `scope` holds each qualifying call that is not a `cluster` or `database` with one string literal, and `FuncCallSource` gains `database` and `cluster`. `TableRef.database` is now unset for `database(d)`, whose variable it used to report as a name.
 - **The release that ships this must bump `IR_SCHEMA_VERSION` and `SEMANTIC_HASH_SCHEME`.** Digests move for queries that use such a qualifier, a qualified call, or a dotted name matching a local one.
 
 ### Fixed
 
-- **Queries reading different workspaces, databases or functions no longer share a `semantic_hash`** (tier 2, [#97](https://github.com/k4otix/kustology/issues/97)). `workspace('w1').T` and `workspace('w2').T` hashed alike, as did `database('d').F()` and `database('d').G()`. A `let` or parameter no longer renames a name written after a dot.
+- **Queries reading different workspaces, databases or functions no longer share a `semantic_hash`** (tier 2, [#97](https://github.com/k4otix/kustology/issues/97)). `workspace('w1').T` and `workspace('w2').T` hashed alike, as did `database('d').F() | count` and `database('d').G() | count`. A `let` or parameter no longer renames a name written after a dot.
 
 ## [0.4.0] — 2026-09-16
 

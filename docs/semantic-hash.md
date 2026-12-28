@@ -173,6 +173,8 @@ opt-in transform, and it leaves operand order alone.
   state. See [`tier2-ir.md`](tier2-ir.md) for the full shadowing behavior.
 - A name that qualifies another name is not recorded: `A.T` and `B.T`, where
   `A` and `B` come from `alias database`, share a digest.
+- A qualified function after `invoke` is not recorded: `invoke
+  database('d1').F()` and `invoke database('d2').G()` share a digest.
 - The call-site rename only fires for a `let` whose right-hand side is
   itself a function. A binding that merely aliases one (`let g = f; g()`)
   keeps the name as written, so `let g = f; g()` and `let f = …; f()`

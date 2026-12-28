@@ -291,8 +291,8 @@ syntactic table extraction still resolves `T`. Replacement targets only `T`,
 not the `database(...)`/`cluster(...)` calls.
 
 Tier 2 keeps the qualifiers. `path_heads` reads the calls on a path's left
-side and `_read_qualifiers` sorts them: a one-literal `cluster` or `database`
-goes to its own field, every other call to `scope`.
+side and `_read_qualifiers` sorts them: a `cluster` or `database` with one
+string literal goes to its own field, every other call to `scope`.
 
 ### Structural wrappers
 The AST contains `List`, `SeparatedElement`, and similar wrappers with no

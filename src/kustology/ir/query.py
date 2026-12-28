@@ -289,8 +289,9 @@ class FuncCallSource(BaseModel):
     <kustology.ir.expr.ColumnRef.table>` with the function's name.
 
     ``database``, ``cluster`` and ``scope`` hold the qualifiers of
-    ``database('d').F()``, as they do on :class:`TableRef`. A call the binder
-    cannot resolve, ``workspace('w').F()`` among them, has no
+    ``database('d').F()``, as they do on :class:`TableRef`. The binder resolves
+    a qualified call only in a database it was given, so
+    ``workspace('w').F()``, and ``F`` in any other database, has no
     ``result_schema``.
     """
 

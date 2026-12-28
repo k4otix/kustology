@@ -411,7 +411,7 @@ _PARAM_NAME_MODELS: tuple[type[BaseModel], ...] = (ColumnRef, TableRef)
 
 
 def _is_qualified(source: TableRef | FuncCallSource) -> bool:
-    """Whether ``source`` names something outside the query. ``database('')`` does."""
+    """Whether ``source``'s name is written after a dot. ``database('').T`` counts."""
     return source.cluster is not None or source.database is not None or bool(source.scope)
 
 

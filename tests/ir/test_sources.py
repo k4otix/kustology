@@ -286,6 +286,7 @@ def test_a_qualified_call_records_every_part():
 
 
 def test_a_bound_qualified_call_carries_its_declared_columns():
+    """``NetDB`` is the database a schema dict binds under."""
     schema = {"F": FunctionSchema(parameters=(), returns="(a:long)")}
     source = parse("database('NetDB').F() | take 1", schema=schema).to_ir().main_pipeline.source
     assert isinstance(source, FuncCallSource)
