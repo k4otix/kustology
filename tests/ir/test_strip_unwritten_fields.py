@@ -141,3 +141,10 @@ def test_an_unwritten_qualifier_leaves_no_key_in_the_payload(query, absent):
     payload = _payload(_canonicalize(parse(query).to_ir()))
 
     assert absent.isdisjoint(payload["main_pipeline"]["source"])
+
+
+def test_an_unqualified_invoke_leaves_no_qualifier_key_in_the_payload():
+    payload = _payload(_canonicalize(parse("T | invoke F()").to_ir()))
+
+    (invoke,) = payload["main_pipeline"]["operators"]
+    assert {"scope", "cluster", "database"}.isdisjoint(invoke)

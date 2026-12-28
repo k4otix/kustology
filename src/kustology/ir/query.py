@@ -885,10 +885,18 @@ class GetSchemaOp(Operator):
 
 
 class InvokeOp(Operator):
-    """``invoke func(...)``."""
+    """``invoke func(...)``.
+
+    ``func`` holds the function's own name and arguments. ``database``,
+    ``cluster`` and ``scope`` hold the qualifiers of
+    ``invoke database('d').F()``, as they do on :class:`TableRef`.
+    """
 
     kind: Literal["invoke"] = "invoke"
     func: FuncCall
+    database: str | None = None
+    cluster: str | None = None
+    scope: list[AnyExpr] = []
 
 
 class FindOp(Operator):

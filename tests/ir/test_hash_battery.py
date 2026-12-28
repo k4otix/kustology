@@ -546,6 +546,24 @@ MUST_DIFFER = [
         "let A = database('e'); macro-expand EG as X (alias database A = database('d'); A.T | count)",
         "let B = database('e'); macro-expand EG as X (alias database A = database('d'); B.T | count)",
     ),
+    # `invoke` reads its function's path the way a source does.
+    ("invoke-database", "T | invoke database('d1').F()", "T | invoke database('d2').F()"),
+    ("invoke-qualified-name", "T | invoke database('d').F()", "T | invoke database('d').G()"),
+    (
+        "invoke-remote-function-named-like-a-let",
+        "let F = (t:(*)) { t }; T | invoke workspace('w').F()",
+        "let G = (t:(*)) { t }; T | invoke workspace('w').G()",
+    ),
+    (
+        "invoke-database-function-named-like-a-let",
+        "let F = (t:(*)) { t }; T | invoke database('d').F()",
+        "let G = (t:(*)) { t }; T | invoke database('d').G()",
+    ),
+    (
+        "invoke-remote-step-named-like-a-let",
+        "let f = () { 1 }; T | invoke database('d').f().F()",
+        "let g = () { 1 }; T | invoke database('d').g().F()",
+    ),
     # `union T*` names every table matching the pattern; `union ['T*']` names
     # one table actually called `T*`.
     ("wildcard-vs-quoted-table", "union T* | count", "union ['T*'] | count"),
@@ -1264,6 +1282,22 @@ MUST_EQUAL = [
         "let-function-call-expr-rename",
         "let f = () { 1 }; T | extend y = f()",
         "let g = () { 1 }; T | extend y = g()",
+    ),
+    (
+        "invoke-path-head-rename",
+        "let f = () { database('d') }; T | invoke f().F()",
+        "let g = () { database('d') }; T | invoke g().F()",
+    ),
+    # `invoke` calls the `let`, not the built-in `isnull`.
+    (
+        "invoke-let-named-like-a-built-in",
+        "let isnull = (t:(*), x:long) { t | take x }; T | invoke isnull(1)",
+        "let f = (t:(*), x:long) { t | take x }; T | invoke f(1)",
+    ),
+    (
+        "let-function-named-like-a-time-function",
+        "let ago = (x:long) { x }; T | extend y = ago(1)",
+        "let f = (x:long) { x }; T | extend y = f(1)",
     ),
     # ...and through `invoke`, a third call site that builds the
     # expression-position class. One map-gated branch covers all three.
