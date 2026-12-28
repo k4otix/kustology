@@ -79,6 +79,9 @@ that start the path fill them. `scope` is a list of every step from the
 first other one on, in source order. To find each database a query names,
 read `scope` as well as `database`.
 
+`InvokeOp` has the same three fields. For `invoke database('d').F(1)`,
+`database` is `"d"` and `func` is the call `F(1)`.
+
 Check an entry's `kind` before you read it:
 
 - `func_call` is a call. It isn't always a remote source: a

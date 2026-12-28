@@ -1493,15 +1493,15 @@ class IRBuilder:
         """Read a ``FunctionCallExpression``'s name and arguments.
 
         Shared by the source-position branch of :meth:`_visit_pipeline`
-        (builds :class:`~kustology.ir.query.FuncCallSource`) and the
+        (builds :class:`~kustology.ir.query.FuncCallSource`), the
         expression-position ``FunctionCallExpression`` branch of
-        :meth:`_visit_expr` (builds :class:`~kustology.ir.expr.FuncCall`), the
-        ``read_external_data`` pattern: one construct read two ways is how two
-        readings drift.
+        :meth:`_visit_expr` (builds :class:`~kustology.ir.expr.FuncCall`) and
+        :meth:`_read_call`, the ``read_external_data`` pattern: one construct
+        read two ways is how two readings drift.
 
-        The two positions name the call differently, and ``prefer_symbol``
-        carries that difference inside one reader. Unifying them would move
-        ``semantic_hash`` for one of the two positions. Each call site records
+        Expression position names the call differently from the others, and
+        ``prefer_symbol`` carries that difference inside one reader. Unifying
+        them would move ``semantic_hash`` for one side. Each call site records
         why its own ``prefer_symbol`` value fits its position.
 
         ``prefer_symbol=True`` tries ``node.ReferencedSymbol.Name`` (the
