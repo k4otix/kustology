@@ -35,6 +35,7 @@ from .expr import (
     FuncCall,
     LetValueRef,
     Or,
+    PathExpr,
     SetMembership,
     TypedNameDecl,
 )
@@ -409,6 +410,26 @@ _CALL_SITE_NAME_MODELS: tuple[type[BaseModel], ...] = (FuncCallSource, FuncCall)
 _PARAM_NAME_MODELS: tuple[type[BaseModel], ...] = (ColumnRef, TableRef)
 
 
+def _is_qualified(source: TableRef | FuncCallSource) -> bool:
+    """Whether ``source`` names something outside the query. ``database('')`` does."""
+    return source.cluster is not None or source.database is not None or bool(source.scope)
+
+
+def _follows_a_dot(node: BaseModel, field_name: str, index: int) -> bool:
+    """Whether item ``index`` of ``node.field_name`` is written after a dot.
+
+    A name after a dot belongs to what precedes it, so no ``let`` binds it.
+    The first ``scope`` entry is the head of its path, and can be a local
+    function (``toscalar(f().a)``), unless ``cluster`` or ``database`` came
+    before it.
+    """
+    if isinstance(node, PathExpr):
+        return field_name == "selector"
+    if isinstance(node, (TableRef, FuncCallSource)) and field_name == "scope":
+        return index > 0 or node.cluster is not None or node.database is not None
+    return False
+
+
 def _canonicalize_let_names(ir: QueryIR) -> None:
     """Rename every ``let`` binding to ``$let<i>`` and every function parameter to ``$param<i>``.
 
@@ -515,8 +536,11 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
     # the scalar's canonical name, which is not in here.
     function_lets: set[str] = set()
 
-    def rename(node: BaseModel, visible: dict[str, str]) -> None:
-        """Rewrite every reference under ``node`` against ``visible``."""
+    def rename(node: BaseModel, visible: dict[str, str], dotted: bool = False) -> None:
+        """Rewrite every reference under ``node`` against ``visible``.
+
+        ``dotted`` keeps ``node``'s own name, and still rewrites its arguments.
+        """
         if id(node) in seen:
             return
         seen.add(id(node))
@@ -546,7 +570,9 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
                 rename(node.path_value, visible)
             canon_body(node, [], visible)
             return
-        if isinstance(node, _LET_NAME_MODELS) and not isinstance(node, LetBinding):
+        if dotted or (isinstance(node, FuncCallSource) and _is_qualified(node)):
+            pass
+        elif isinstance(node, _LET_NAME_MODELS) and not isinstance(node, LetBinding):
             object.__setattr__(node, "name", visible.get(node.name, node.name))
         elif isinstance(node, _CALL_SITE_NAME_MODELS):
             # The same lookup, then one more question -- see
@@ -557,8 +583,8 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
             if canonical in function_lets:
                 object.__setattr__(node, "name", canonical)
         for field_name in type(node).model_fields:
-            for item in _models_in(getattr(node, field_name)):
-                rename(item, visible)
+            for i, item in enumerate(_models_in(getattr(node, field_name))):
+                rename(item, visible, _follows_a_dot(node, field_name, i))
 
     def canon_scope(bindings: list[LetBinding], visible: dict[str, str]) -> None:
         """Assign canonical names to one scope's ``let`` declarations in order, extending ``visible``."""
@@ -637,18 +663,22 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
         """
         if not param_map:
             return
+        selectors = {id(path.selector) for path in find_all(node, PathExpr)}
         for sub in walk(node):
             if not isinstance(sub, _PARAM_NAME_MODELS):
                 continue
             if sub.name not in param_map:
                 continue
-            # A qualified name is never a parameter reference: the builder
-            # lowers a shadowed parameter to a bare ``TableRef``, so
-            # ``database("d").w`` names a real table and renaming it would
-            # merge two queries that read different ones. ``ColumnRef`` needs
-            # no such guard, its ``table`` being binder-written and cleared
-            # before this runs.
-            if isinstance(sub, TableRef) and (sub.database or sub.cluster):
+            # A name after a dot is never a parameter reference:
+            # ``database("d").w`` names a real table, and ``$left.w`` and a
+            # scan step's ``s1.w`` name a column. Renaming one would merge two
+            # queries that read different things. ``ColumnRef.table`` says
+            # nothing here: it is binder-written and cleared before this runs.
+            if id(sub) in selectors:
+                continue
+            if isinstance(sub, TableRef) and _is_qualified(sub):
+                continue
+            if isinstance(sub, ColumnRef) and (sub.join_side or sub.qualifier):
                 continue
             object.__setattr__(sub, "name", param_map[sub.name])
 

@@ -394,6 +394,69 @@ MUST_DIFFER = [
     ("call-scope", "workspace('w1').F() | count", "workspace('w2').F() | count"),
     ("call-name", "database('d').F() | count", "database('d').G() | count"),
     ("call-argument", "database('d').F(1) | count", "database('d').F(2) | count"),
+    # A name after a dot belongs to the thing before it, so a `let` or a
+    # parameter that shares it must not rename it. Each pair gives the local
+    # name and the dotted one the same two spellings.
+    (
+        "remote-call-named-like-a-let",
+        "let F = () { T }; database('d').F() | count",
+        "let G = () { T }; database('d').G() | count",
+    ),
+    (
+        "current-database-call-named-like-a-let",
+        "let F = () { T }; database().F() | count",
+        "let G = () { T }; database().G() | count",
+    ),
+    (
+        "remote-call-in-a-let-rhs",
+        "let F = () { T }; let x = database('d').F(); x | count",
+        "let G = () { T }; let x = database('d').G(); x | count",
+    ),
+    (
+        "remote-table-in-a-let-rhs",
+        "let T = 1; let x = workspace('w').T; x | count",
+        "let U = 1; let x = workspace('w').U; x | count",
+    ),
+    (
+        "property-named-like-a-let",
+        "let a = 1; T | where d.a == 1",
+        "let b = 1; T | where d.b == 1",
+    ),
+    (
+        "remote-table-named-like-a-parameter",
+        "let f = (w:string) { workspace('w').w | count }; f('a')",
+        "let f = (p:string) { workspace('w').p | count }; f('a')",
+    ),
+    (
+        "empty-database-named-like-a-parameter",
+        "let f = (w:string) { database('').w | count }; f('a')",
+        "let f = (p:string) { database('').p | count }; f('a')",
+    ),
+    (
+        "remote-table-named-like-a-parameter-in-a-let",
+        "let f = (w:string) { let x = workspace('w').w; x | count }; f('a')",
+        "let f = (p:string) { let x = workspace('w').p; x | count }; f('a')",
+    ),
+    (
+        "join-key-named-like-a-parameter",
+        "let f = (a:string) { T | join (U) on $left.a == $right.k }; f('x')",
+        "let f = (b:string) { T | join (U) on $left.b == $right.k }; f('x')",
+    ),
+    (
+        "scan-step-column-named-like-a-parameter",
+        "let f = (a:string) { T | scan declare (a:long, b:long) with (step s1: true => a = s1.a;) }; f('x')",
+        "let f = (b:string) { T | scan declare (a:long, b:long) with (step s1: true => a = s1.b;) }; f('x')",
+    ),
+    (
+        "chained-scope-named-like-a-let",
+        "let b = () { U }; a('1').b('2').T | count",
+        "let c = () { U }; a('1').c('2').T | count",
+    ),
+    (
+        "scope-after-cluster-named-like-a-let",
+        "let database = () { U }; cluster('c').database(d).T | count",
+        "let workspace = () { U }; cluster('c').workspace(d).T | count",
+    ),
     # `union T*` names every table matching the pattern; `union ['T*']` names
     # one table actually called `T*`.
     ("wildcard-vs-quoted-table", "union T* | count", "union ['T*'] | count"),
@@ -829,6 +892,27 @@ MUST_EQUAL = [
     ("trailing-comment", "T | where a == 1", "T | where a == 1 // note"),
     ("redundant-parens", "T | where a == 1", "T | where (a == 1)"),
     ("remote-call-quote-style", "database('d').F()", 'database("d").F()'),
+    # A local name inside a qualified call, or before the dot, still renames.
+    (
+        "remote-call-argument-rename",
+        "let y = 1; let x = database('d').F(y); x | count",
+        "let z = 1; let x = database('d').F(z); x | count",
+    ),
+    (
+        "remote-call-source-argument-rename",
+        "let y = 1; database('d').F(y) | count",
+        "let z = 1; database('d').F(z) | count",
+    ),
+    (
+        "scope-head-rename",
+        "let f = () { dynamic({'a': 1}) }; T | where x == toscalar(f().a)",
+        "let g = () { dynamic({'a': 1}) }; T | where x == toscalar(g().a)",
+    ),
+    (
+        "property-owner-rename",
+        "let v = dynamic({'a': 1}); print v.a",
+        "let u = dynamic({'a': 1}); print u.a",
+    ),
     ("consecutive-filters", "T | where a == 1 | where b == 2", "T | where a == 1 and b == 2"),
     ("and-assoc-flatten", "T | where a and (b and c)", "T | where (a and b) and c"),
     ("or-assoc-flatten", "T | where a or (b or c)", "T | where (a or b) or c"),
