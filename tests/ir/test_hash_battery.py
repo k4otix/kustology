@@ -489,6 +489,21 @@ MUST_DIFFER = [
         "let f = (a:dynamic, d:dynamic) { toscalar(d.a.x) }; print f(1, 2)",
         "let f = (b:dynamic, d:dynamic) { toscalar(d.b.x) }; print f(1, 2)",
     ),
+    (
+        "macro-expand-alias-hides-a-parameter",
+        "let f = (X:dynamic, Y:dynamic) { macro-expand EG as X (T | where a in (X.T)) }; T",
+        "let f = (Y:dynamic, X:dynamic) { macro-expand EG as X (T | where a in (Y.T)) }; T",
+    ),
+    (
+        "macro-expand-alias-hides-a-parameter-in-a-let",
+        "let f = (X:long, Y:long) { macro-expand EG as X (let y = X.T; y | count) }; T",
+        "let f = (Y:long, X:long) { macro-expand EG as X (let y = Y.T; y | count) }; T",
+    ),
+    (
+        "macro-expand-entity-parameter",
+        "let f = (X:string, Y:string) { macro-expand entity_group [database(X)] as X (X.T) }; T",
+        "let f = (Y:string, X:string) { macro-expand entity_group [database(X)] as X (X.T) }; T",
+    ),
     # The bundled binder ignores aliases, so nothing shows which one is read.
     (
         "path-let-and-alias-share-a-name",
@@ -952,6 +967,27 @@ MUST_EQUAL = [
         "property-named-like-an-unrelated-let",
         "let a = 1; T | where d.a == 1",
         "let z = 1; T | where d.a == 1",
+    ),
+    (
+        "macro-expand-alias-hides-a-let",
+        "let X = 1; macro-expand EG as X (X.T | where a in (X.U))",
+        "let Z = 1; macro-expand EG as X (X.T | where a in (X.U))",
+    ),
+    (
+        "macro-expand-alias-hides-a-renamed-parameter",
+        "let f = (X:long) { macro-expand EG as X (X.T | where a in (X.U)) }; T",
+        "let f = (Z:long) { macro-expand EG as X (X.T | where a in (X.U)) }; T",
+    ),
+    # The parameter is read again after the operator, where the alias has ended.
+    (
+        "macro-expand-alias-ends-with-the-operator",
+        "let X = 1; let f = (X:long) { let y = toscalar(macro-expand EG as X (X.T | count)); T | where a == X }; T",
+        "let X = 1; let f = (Z:long) { let y = toscalar(macro-expand EG as X (X.T | count)); T | where a == Z }; T",
+    ),
+    (
+        "macro-expand-entity-parameter-rename",
+        "let f = (X:string) { macro-expand entity_group [database(X)] as X (X.T) }; T",
+        "let f = (Z:string) { macro-expand entity_group [database(Z)] as X (X.T) }; T",
     ),
     ("whitespace", "T | where a == 1", "T\n| where a==1"),
     ("trailing-comment", "T | where a == 1", "T | where a == 1 // note"),

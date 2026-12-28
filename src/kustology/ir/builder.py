@@ -2574,10 +2574,13 @@ class IRBuilder:
         loop reads the whole list, so a ``let`` or a ``set`` a query writes
         after the tail is kept: the top-level sweeps skip it, because
         :meth:`_is_a_top_level_statement` excludes a ``MacroExpandOperator``
-        ancestor. ``_let_names`` is saved before the loop and restored in
-        ``finally``, so a name a body ``let`` binds does not survive the
-        operator — the same restore :meth:`_visit_function_body` does around
-        a ``let``-function's body.
+        ancestor.
+
+        The alias hides an outer ``let`` or parameter of the same name, so it
+        leaves ``_let_names`` and ``_param_names`` for the length of the body.
+        Both are restored in ``finally``, so a name a body ``let`` binds does
+        not survive the operator — the same restore
+        :meth:`_visit_function_body` does around a ``let``-function's body.
         """
         # Kusto's error recovery has two ways of saying the ``as`` name is
         # not there: ``macro-expand EG`` leaves ``ScopeReferenceName``
@@ -2606,7 +2609,9 @@ class IRBuilder:
         body_lets: list[LetBinding] = []
         body_statements: list[AnyStatement] = []
         statements = getattr(node, "StatementList", None)
-        saved_lets = set(self._let_names)
+        saved_lets, saved_params = self._let_names, self._param_names
+        self._let_names = saved_lets - {alias}
+        self._param_names = saved_params - {alias}
         try:
             if statements is not None and statements.Count > 0:
                 for stmt in _iter_elements(statements):
@@ -2640,7 +2645,7 @@ class IRBuilder:
                     elif net_kind == "RestrictStatement":
                         body_statements.append(self._visit_restrict_statement(stmt))
         finally:
-            self._let_names = saved_lets
+            self._let_names, self._param_names = saved_lets, saved_params
 
         return MacroExpandOp(
             entity_group_name=entity_group_name,

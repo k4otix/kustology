@@ -45,6 +45,7 @@ from .query import (
     LetBinding,
     LetFunction,
     LetRef,
+    MacroExpandOp,
     PatternMatch,
     Pipeline,
     QueryIR,
@@ -664,8 +665,15 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
         if not param_map:
             return
         selectors = {id(path.selector) for path in find_all(node, PathExpr)}
+        # A ``macro-expand`` alias hides a parameter of the same name everywhere
+        # but in ``entities``, which the query writes outside the alias's scope.
+        hidden: set[tuple[int, str]] = set()
+        for op in find_all(node, MacroExpandOp):
+            if op.alias in param_map:
+                group = {id(sub) for entity in op.entities for sub in walk(entity)}
+                hidden |= {(id(sub), op.alias) for sub in walk(op) if id(sub) not in group}
         for sub in walk(node):
-            if not isinstance(sub, _PARAM_NAME_MODELS):
+            if not isinstance(sub, _PARAM_NAME_MODELS) or (id(sub), sub.name) in hidden:
                 continue
             if sub.name not in param_map:
                 continue
