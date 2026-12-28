@@ -30,6 +30,6 @@ only while nothing has consumed the intermediate value.
 ``tests/ir/test_schema_tags.py`` pins both, so an accidental bump fails there.
 """
 
-IR_SCHEMA_VERSION = "0.3"
+IR_SCHEMA_VERSION = "0.4"
 
-SEMANTIC_HASH_SCHEME = "kustology-sem-v3"
+SEMANTIC_HASH_SCHEME = "kustology-sem-v4"

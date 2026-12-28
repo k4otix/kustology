@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-28
+
+`IR_SCHEMA_VERSION` moves to `0.4` and `SEMANTIC_HASH_SCHEME` to `kustology-sem-v4`, because a table or function name now keeps every qualifier written before it. Recompute every stored `kustology-sem-v3` digest and `similarity_sketch` from source. A stored `0.3` `QueryIR` dump no longer loads; rebuild it from source too. Tier 1 gains `get_referenced_functions(origin=...)` and has no breaking change.
+
 ### Added
 
 - **`get_referenced_functions(origin=...)`** (tier 1, [#96](https://github.com/k4otix/kustology/issues/96)) keeps only the functions declared by the schema (`"schema"`), defined by a `let` (`"local"`), or built in (`"builtin"`). It raises `ValueError` on an unbound parse.
@@ -13,7 +17,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **`TableRef`, `FuncCallSource` and `InvokeOp` keep every qualifier** (tier 2). `cluster` and `database` hold the one-literal calls that start a path, and `scope` holds every step after them, with a bare name as the new `QualifierName` node. `TableRef.database` is unset for `database(d).T` and `c.database('d').T`; read `scope` for those. See [Qualified sources](docs/tier2-ir.md#qualified-sources).
-- **The release that ships this must bump `IR_SCHEMA_VERSION` and `SEMANTIC_HASH_SCHEME`.** Digests move for queries that use a dotted name, a qualifier in `scope`, a qualified call (also after `invoke`), or a `macro-expand` alias or body `let`, and for a dotted name that matches a local one. They also move for `invoke` of a function named `case`, `iif`, `isnull`, `isnotnull`, `isempty`, `isnotempty` or `not`, and for a call to a `let` function named like a time function, such as `ago`.
+- **Digests move beyond the new prefix** (tier 2) for queries that use a dotted name, a qualifier in `scope`, a qualified call (also after `invoke`), or a `macro-expand` alias or body `let`, and for a dotted name that matches a local one. They also move for `invoke` of a function named `case`, `iif`, `isnull`, `isnotnull`, `isempty`, `isnotempty` or `not`, and for a call to a `let` function named like a time function, such as `ago`.
 
 ### Fixed
 
@@ -315,7 +319,8 @@ Tier 1 (`kustology` top-level surface) is on a stabilization track: the package 
   - `find_all_demo.py` — generic IR traversal via `find_all`.
   - `llm_view.py` — LLM-tailored IR serialization via `to_llm_dict`.
 
-[Unreleased]: https://github.com/k4otix/kustology/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/k4otix/kustology/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/k4otix/kustology/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/k4otix/kustology/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/k4otix/kustology/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/k4otix/kustology/compare/v0.2.0...v0.2.1

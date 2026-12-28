@@ -125,8 +125,8 @@ On `validate` and `parse`, a schema file binds the parse. On `parse --ir`, `to_i
 
 ```json
 {
-  "ir_schema_version": "0.3",
-  "semantic_hash_scheme": "kustology-sem-v3",
+  "ir_schema_version": "0.4",
+  "semantic_hash_scheme": "kustology-sem-v4",
   "ir": { "kind": "query", "...": "..." }
 }
 ```
