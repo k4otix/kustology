@@ -39,6 +39,7 @@ from .expr import (  # noqa: F401 — names referenced via forward refs
     Not,
     Or,
     PathExpr,
+    QualifierName,
     RegexMatch,
     SetMembership,
     StarExpr,
@@ -209,7 +210,7 @@ class TableRef(BaseModel):
     name: str
     database: str | None = None
     cluster: str | None = None
-    scope: list[FuncCall] = []
+    scope: list[AnyExpr] = []
     is_wildcard: bool = False
     span: Span
 
@@ -301,7 +302,7 @@ class FuncCallSource(BaseModel):
     args: list[AnyExpr] = []
     database: str | None = None
     cluster: str | None = None
-    scope: list[FuncCall] = []
+    scope: list[AnyExpr] = []
     # Microsoft's ``ResultType`` for the call, closed symbols only, the same
     # contract ``Pipeline.result_schema`` carries: ``None`` on an unbound parse
     # and whenever the declared return is open. Volatile: see

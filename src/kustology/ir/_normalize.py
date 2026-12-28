@@ -33,6 +33,7 @@ from .expr import (
     Not,
     Or,
     PathExpr,
+    QualifierName,
     RegexMatch,
     SetMembership,
     StarExpr,
@@ -219,7 +220,7 @@ def canonical(expr: Any) -> str:
             # like a column at the use site; node type and the ``kind``
             # discriminator in the digested dump tell the two apart.
             return e.name
-        if isinstance(e, GraphElementRef):
+        if isinstance(e, (GraphElementRef, QualifierName)):
             # The bare element name, with no qualifier: a qualified use is a
             # ``ColumnRef`` and takes the branch above.
             return e.name

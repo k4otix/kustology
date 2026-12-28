@@ -62,6 +62,7 @@ from .expr import (
     GraphElementRef,
     LetValueRef,
     LiteralExpr,
+    QualifierName,
     SetMembership,
 )
 
@@ -175,7 +176,7 @@ def _drop_redundant_canonical_form(out: dict[str, Any], cls: type) -> None:
     cf = out.get("canonical_form")
     if cf is None:
         return
-    if issubclass(cls, (ColumnRef, LetValueRef, GraphElementRef)):
+    if issubclass(cls, (ColumnRef, LetValueRef, GraphElementRef, QualifierName)):
         col_name = out.get("name")
         prefix = out.get("qualifier") or out.get("table")
         if cf == col_name or (prefix and cf == f"{prefix}.{col_name}"):

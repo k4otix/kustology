@@ -80,6 +80,7 @@ from .expr import (
     Not,
     Or,
     PathExpr,
+    QualifierName,
     RegexMatch,
     SetMembership,
     StarExpr,
@@ -612,6 +613,11 @@ class IRBuilder:
         # this set from ``_let_names``. :meth:`_visit_function_declaration`
         # saves and restores both.
         self._param_names: set[str] = set()
+        # Names ``alias database`` declares anywhere in the query. The bundled
+        # binder does not resolve them, so it cannot say whether the alias or a
+        # same-named ``let`` is read; ``_read_qualifiers`` leaves such a name
+        # as written, which can split two digests and never merges them.
+        self._alias_names: set[str] = set()
         # Names the enclosing operator declared as a scope: a ``scan`` step
         # name, a graph pattern element name. Empty everywhere else. A
         # ``PathExpression`` whose left name is in this set is a qualified
@@ -762,6 +768,7 @@ class IRBuilder:
 
         self._let_names = set()
         self._param_names = set()
+        self._alias_names = {visit_name(a.Name) for a in root.GetDescendants[AliasStatement]()}
         self._qualifier_names = set()
         self._element_names = set()
         let_bindings: list[LetBinding] = []
@@ -1274,9 +1281,8 @@ class IRBuilder:
                     source = self._visit_table_ref(n)
                     return
                 call = n.Selector
-                heads = path_heads(n)
-                if heads and str(type(call).__name__) == "FunctionCallExpression":
-                    source = self._read_call_source(n, call, heads)
+                if str(type(call).__name__) == "FunctionCallExpression":
+                    source = self._read_call_source(n, call, path_heads(n))
                     return
 
             if kind == "FunctionCallExpression":
@@ -1443,24 +1449,40 @@ class IRBuilder:
         return source
 
     def _read_qualifiers(self, heads: list[Any]) -> dict[str, Any]:
-        """Sort a path's qualifying calls into ``cluster``, ``database`` and ``scope``.
+        """Sort a path's steps into ``cluster``, ``database`` and ``scope``.
 
-        A repeated ``cluster`` or ``database`` goes to ``scope`` too, so
-        neither one is lost.
+        ``cluster`` and ``database`` take the literal calls that start the
+        path. From the first other step on, everything goes to ``scope``, so
+        its order is the order written: ``f().database('d').T`` reads a table
+        through a local ``f``, and ``database('d').f().T`` calls a stored one.
+
+        Only the first step can name a ``let`` or a parameter. It keeps the
+        node such a reference has elsewhere, which is what the ``semantic_hash``
+        rename reaches. Every other name is a :class:`QualifierName`.
         """
         fields: dict[str, Any] = {}
-        scope: list[FuncCall] = []
-        for head in heads:
+        scope: list[AnyExpr] = []
+        for i, head in enumerate(heads):
             native = qualifier_argument(head)
-            if native is not None and native[0] not in fields:
+            if native is not None and not scope and native[0] not in fields:
                 fields[native[0]] = native[1]
                 continue
-            name, args = self._read_func_call(head, prefer_symbol=False)
-            call = FuncCall(
-                name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(head),
-            )
-            map_semantic_info(head, call)
-            scope.append(call)
+            kind = str(type(head).__name__)
+            if kind == "FunctionCallExpression":
+                name, args = self._read_func_call(head, prefer_symbol=False)
+                call = FuncCall(
+                    name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(head),
+                )
+                map_semantic_info(head, call)
+                scope.append(call)
+                continue
+            if kind == "NameReference":
+                name = visit_name(head.Name)
+                is_local = name in self._param_names or name in self._let_names - self._alias_names
+                if i > 0 or not is_local:
+                    scope.append(QualifierName(name=name, span=to_span(head)))
+                    continue
+            scope.append(self._visit_expr(head))
         return {**fields, "scope": scope}
 
     def _read_func_call(

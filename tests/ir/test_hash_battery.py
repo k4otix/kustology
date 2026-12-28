@@ -459,6 +459,42 @@ MUST_DIFFER = [
         "let database = () { U }; cluster('c').database(d).T | count",
         "let workspace = () { U }; cluster('c').workspace(d).T | count",
     ),
+    # Every step of a dotted path is part of what the source reads.
+    ("dotted-table-name", "A.T | count", "B.T | count"),
+    ("dotted-table-second-name", "A.B.T | count", "B.T | count"),
+    ("dotted-call-qualifier", "A.F() | count", "B.F() | count"),
+    ("dotted-call-name", "A.F() | count", "A.G() | count"),
+    (
+        "path-indexed-head",
+        "let d = dynamic({}); print toscalar(d['x'].b)",
+        "let d = dynamic({}); print toscalar(d['y'].b)",
+    ),
+    (
+        "path-local-head",
+        "let a = database('d'); let b = database('e'); a.T | count",
+        "let a = database('d'); let b = database('e'); b.T | count",
+    ),
+    (
+        "path-local-call-vs-remote-call",
+        "let f = () { cluster('c') }; print toscalar(f().database('d').T)",
+        "let f = () { cluster('c') }; print toscalar(database('d').f().T)",
+    ),
+    (
+        "path-nested-macro-expand-alias",
+        "macro-expand EG as X (macro-expand EH as Y (X.T | count))",
+        "macro-expand EG as X (macro-expand EH as Y (Y.T | count))",
+    ),
+    (
+        "path-property-named-like-a-parameter",
+        "let f = (a:dynamic, d:dynamic) { toscalar(d.a.x) }; print f(1, 2)",
+        "let f = (b:dynamic, d:dynamic) { toscalar(d.b.x) }; print f(1, 2)",
+    ),
+    # The bundled binder ignores aliases, so nothing shows which one is read.
+    (
+        "path-let-and-alias-share-a-name",
+        "alias database A = database('d'); let A = database('e'); A.T | count",
+        "alias database A = database('d'); let B = database('e'); B.T | count",
+    ),
     # `union T*` names every table matching the pattern; `union ['T*']` names
     # one table actually called `T*`.
     ("wildcard-vs-quoted-table", "union T* | count", "union ['T*'] | count"),
@@ -890,6 +926,28 @@ def test_must_differ(case_id, query_a, query_b):
 # ---------------------------------------------------------------------------
 
 MUST_EQUAL = [
+    # The first step of a path can be a local name; nothing after a dot is.
+    (
+        "path-head-rename-unpiped-call",
+        "let a = database('d'); a.F()",
+        "let b = database('d'); b.F()",
+    ),
+    (
+        "path-head-rename",
+        "let a = cluster('c'); a.database('d').T | count",
+        "let b = cluster('c'); b.database('d').T | count",
+    ),
+    (
+        "path-head-parameter-rename",
+        "let f = (p:dynamic) { toscalar(p.a) }; print f(1)",
+        "let f = (q:dynamic) { toscalar(q.a) }; print f(1)",
+    ),
+    (
+        "path-head-call-rename",
+        "let f = () { cluster('c') }; f().database('d').T | count",
+        "let g = () { cluster('c') }; g().database('d').T | count",
+    ),
+    ("path-parentheses", "(database('d')).T | count", "database('d').T | count"),
     ("whitespace", "T | where a == 1", "T\n| where a==1"),
     ("trailing-comment", "T | where a == 1", "T | where a == 1 // note"),
     ("redundant-parens", "T | where a == 1", "T | where (a == 1)"),
