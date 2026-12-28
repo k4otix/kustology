@@ -112,6 +112,7 @@ QUERIES = [
     "workspace('w').DeviceProcessEvents | take 10",
     "workspace('w').database('d').F(1) | take 10",
     "A.DeviceProcessEvents | take 10",
+    "DeviceProcessEvents | invoke workspace('w').database('d').F(1)",
     # Scope-shaping operators (project / project-away / project-keep / project-reorder / parse / mv-expand).
     "DeviceProcessEvents | project FileName, AccountName | where FileName == 'cmd.exe'",
     "DeviceProcessEvents | project-away DeviceName, TimeGenerated",

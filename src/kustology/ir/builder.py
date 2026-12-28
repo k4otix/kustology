@@ -1463,12 +1463,7 @@ class IRBuilder:
                 continue
             kind = str(type(head).__name__)
             if kind == "FunctionCallExpression":
-                name, args = self._read_func_call(head, prefer_symbol=False)
-                call = FuncCall(
-                    name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(head),
-                )
-                map_semantic_info(head, call)
-                scope.append(call)
+                scope.append(self._read_call(head))
                 continue
             if kind == "NameReference":
                 name = visit_name(head.Name)
@@ -1478,6 +1473,19 @@ class IRBuilder:
                     continue
             scope.append(self._visit_expr(head))
         return {**fields, "scope": scope}
+
+    def _read_call(self, node: Any) -> FuncCall:
+        """Read a call under the name the query wrote.
+
+        :meth:`_visit_expr` rewrites some built-ins into other nodes, such as
+        ``isnull(x)``. A call on a path or after ``invoke`` is not the built-in.
+        """
+        name, args = self._read_func_call(node, prefer_symbol=False)
+        call = FuncCall(
+            name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(node),
+        )
+        map_semantic_info(node, call)
+        return call
 
     def _read_func_call(
         self, node: Any, *, prefer_symbol: bool,
@@ -2006,10 +2014,16 @@ class IRBuilder:
 
         if kind == "InvokeOperator":
             func_node = getattr(n, "Function", None) or getattr(n, "FunctionCall", None)
-            func_expr = self._visit_expr(func_node) if func_node is not None else None
-            if not isinstance(func_expr, FuncCall):
-                func_expr = FuncCall(name="<unparsed>", args=[], span=span)
-            return InvokeOp(func=func_expr, span=span)
+            qualifiers: dict[str, Any] = {}
+            if str(type(func_node).__name__) == "PathExpression":
+                qualifiers = self._read_qualifiers(path_heads(func_node))
+                func_node = func_node.Selector
+            func = (
+                self._read_call(func_node)
+                if str(type(func_node).__name__) == "FunctionCallExpression"
+                else FuncCall(name="<unparsed>", args=[], span=span)
+            )
+            return InvokeOp(func=func, span=span, **qualifiers)
 
         if kind == "FindOperator":
             pred = (

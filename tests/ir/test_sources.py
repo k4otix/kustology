@@ -483,3 +483,10 @@ def test_only_leading_literals_fill_cluster_and_database(builder):
     source = builder.build("c.database('d').T | count").main_pipeline.source
     assert (source.cluster, source.database) == (None, None)
     assert [q.name for q in source.scope] == ["c", "database"]
+
+
+def test_invoke_keeps_its_function_apart_from_the_qualifiers(builder):
+    ir = builder.build("T | invoke cluster('c').database('d').f().F(1)")
+    op = ir.main_pipeline.operators[0].model_dump()
+    assert (op["func"]["name"], [a["value"] for a in op["func"]["args"]]) == ("F", [1])
+    assert (op["cluster"], op["database"], [q["name"] for q in op["scope"]]) == ("c", "d", ["f"])

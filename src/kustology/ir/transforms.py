@@ -44,6 +44,7 @@ from .query import (
     AliasStmt,
     FilterOp,
     FuncCallSource,
+    InvokeOp,
     LetBinding,
     LetFunction,
     LetRef,
@@ -386,8 +387,8 @@ def _clear_volatile(root: BaseModel) -> None:
 # below renames it, never the reference map -- see the docstring.
 _LET_NAME_MODELS: tuple[type[BaseModel], ...] = (LetBinding, LetRef, LetValueRef)
 
-# A call site's name: source position and expression position, the latter also
-# reached by ``invoke``'s callee on a third builder path.
+# A call site's name: source position and expression position. ``invoke``'s
+# callee has the expression-position class and a builder path of its own.
 # ``let f = () { … }; f()`` writes the binding's own name at the call, so it is
 # as much a local label as the declaration is.
 #
@@ -413,7 +414,7 @@ _CALL_SITE_NAME_MODELS: tuple[type[BaseModel], ...] = (FuncCallSource, FuncCall)
 _PARAM_NAME_MODELS: tuple[type[BaseModel], ...] = (ColumnRef, TableRef)
 
 
-def _is_qualified(source: TableRef | FuncCallSource) -> bool:
+def _is_qualified(source: TableRef | FuncCallSource | InvokeOp) -> bool:
     """Whether ``source``'s name is written after a dot. ``database('').T`` counts."""
     return source.cluster is not None or source.database is not None or bool(source.scope)
 
@@ -424,11 +425,14 @@ def _follows_a_dot(node: BaseModel, field_name: str, index: int) -> bool:
     A name after a dot belongs to what precedes it, so no ``let`` binds it.
     The first ``scope`` entry is the head of its path, and can be a local name
     (``a.T``) or a local function (``f().T``), unless ``cluster`` or
-    ``database`` came before it.
+    ``database`` came before it. The ``func`` of an ``invoke`` ends its path,
+    so it follows a dot whenever the operator has a qualifier.
     """
     if isinstance(node, PathExpr):
         return field_name == "selector"
-    if isinstance(node, (TableRef, FuncCallSource)) and field_name == "scope":
+    if isinstance(node, InvokeOp) and field_name == "func":
+        return _is_qualified(node)
+    if isinstance(node, (TableRef, FuncCallSource, InvokeOp)) and field_name == "scope":
         return index > 0 or node.cluster is not None or node.database is not None
     return False
 
@@ -817,6 +821,7 @@ _UNWRITTEN_DEFAULTS: dict[str, dict[str, Any]] = {
     "column_ref": {"qualifier": None},
     "table_ref": {"scope": []},
     "func_call_source": {"cluster": None, "database": None, "scope": []},
+    "invoke": {"cluster": None, "database": None, "scope": []},
 }
 
 
