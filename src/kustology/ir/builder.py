@@ -615,8 +615,8 @@ class IRBuilder:
         self._param_names: set[str] = set()
         # Names ``alias database`` declares anywhere in the query. The bundled
         # binder does not resolve them, so it cannot say whether the alias or a
-        # same-named ``let`` is read; ``_read_qualifiers`` leaves such a name
-        # as written, which can split two digests and never merges them.
+        # same-named ``let`` is read. ``_read_qualifiers`` keeps such a name as
+        # written instead of picking the ``let``.
         self._alias_names: set[str] = set()
         # Names the enclosing operator declared as a scope: a ``scan`` step
         # name, a graph pattern element name. Empty everywhere else. A

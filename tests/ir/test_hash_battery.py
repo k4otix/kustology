@@ -979,6 +979,11 @@ MUST_EQUAL = [
         "let f = (X:long) { macro-expand EG as X (X.T | where a in (X.U)) }; T",
         "let f = (Z:long) { macro-expand EG as X (X.T | where a in (X.U)) }; T",
     ),
+    (
+        "macro-expand-body-parameter-rename",
+        "let f = (X:long, p:long) { macro-expand EG as X (T | where a == p) }; T",
+        "let f = (X:long, q:long) { macro-expand EG as X (T | where a == q) }; T",
+    ),
     # The parameter is read again after the operator, where the alias has ended.
     (
         "macro-expand-alias-ends-with-the-operator",

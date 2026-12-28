@@ -84,10 +84,10 @@ Check an entry's `kind` before you read it:
 - `func_call` is a call. It isn't always a remote source: a
   `declare pattern` call and the `f()` of `toscalar(f().a)` land here too,
   so check its `name` before you treat it as a workspace.
-- `qualifier_name` is a name from `alias database` or `macro-expand`, or one
-  the query doesn't declare.
 - `let_value_ref` is a name a `let` binds, and `column_ref` is a function
-  parameter.
+  parameter. Only the first name on the path can be one of these.
+- `qualifier_name` is any other name, such as one from `alias database` or
+  `macro-expand`.
 - Any other kind is an expression, such as the `d['x']` of
   `toscalar(d['x'].a)`.
 
