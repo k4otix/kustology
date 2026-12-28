@@ -732,6 +732,8 @@ _UNWRITTEN_DEFAULTS: dict[str, dict[str, Any]] = {
     "getschema": {"output_kind": None},
     "consume": {"decodeblocks": None},
     "column_ref": {"qualifier": None},
+    "table_ref": {"scope": []},
+    "func_call_source": {"cluster": None, "database": None, "scope": []},
 }
 
 

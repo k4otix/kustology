@@ -127,3 +127,17 @@ def test_an_unqualified_column_ref_leaves_no_qualifier_key_in_the_payload():
     payload = _payload(_canonicalize(parse("T | where a > 1").to_ir()))
 
     assert "qualifier" not in json.dumps(payload)
+
+
+@pytest.mark.parametrize(
+    ("query", "absent"),
+    [
+        ("database('d').T | take 1", {"scope"}),
+        ("F() | take 1", {"scope", "cluster", "database"}),
+    ],
+)
+def test_an_unwritten_qualifier_leaves_no_key_in_the_payload(query, absent):
+    """Declaring a qualifier must not move the digest of a query without one."""
+    payload = _payload(_canonicalize(parse(query).to_ir()))
+
+    assert absent.isdisjoint(payload["main_pipeline"]["source"])
