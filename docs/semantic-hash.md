@@ -136,7 +136,17 @@ returns. Within `kustology-sem-v3` these are ignored:
   right-hand side is in the digest already. They stay populated on your own
   IR; only the hash payload drops them.
 
-A scope name written in the query is not on that list. `ColumnRef.qualifier`
+The two renames stop at a dot. In `database('d').F()`, `$left.a` and `d.a`,
+the name after the dot belongs to what precedes it, so a `let` or a
+parameter that shares it leaves it alone.
+
+A source's qualifiers are not on that list. `workspace('w1').T` and
+`workspace('w2').T` are two digests, and so are `database(d).T` and
+`database('d').T`. `database()` names the current database, so
+`database().T` and `T` usually read the same table, but they differ when a
+`let` is named `T`. The digest keeps them apart.
+
+A scope name written in the query is not on that list either. `ColumnRef.qualifier`
 holds the step or pattern-element name a reference was written against
 (`s1.p` inside a `scan`, `n.p` inside a graph pattern), and the digest reads
 it, so renaming a step or an element splits two queries apart. An unqualified
@@ -161,6 +171,8 @@ opt-in transform, and it leaves operand order alone.
   shadowing column created by an earlier `extend`. Deciding by symbol
   instead needs a bound parse, which would make the digest depend on bind
   state. See [`tier2-ir.md`](tier2-ir.md) for the full shadowing behavior.
+- A name that qualifies another name is not recorded: `A.T` and `B.T`, where
+  `A` and `B` come from `alias database`, share a digest.
 - The call-site rename only fires for a `let` whose right-hand side is
   itself a function. A binding that merely aliases one (`let g = f; g()`)
   keeps the name as written, so `let g = f; g()` and `let f = …; f()`
