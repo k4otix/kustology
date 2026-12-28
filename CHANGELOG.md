@@ -16,6 +16,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - **Queries reading different workspaces, databases or functions no longer share a `semantic_hash`** (tier 2, [#97](https://github.com/k4otix/kustology/issues/97), [#98](https://github.com/k4otix/kustology/issues/98), [#99](https://github.com/k4otix/kustology/issues/99)). `workspace('w1').T` and `workspace('w2').T` hashed alike, as did `A.T` and `B.T`, `database('d').F() | count` and `database('d').G() | count`, and `invoke database('d1').F()` and `invoke database('d2').G()`.
 - **A `let` or parameter no longer captures a name written after a dot, or a `macro-expand` alias of the same name** (tier 2).
 - **Reading a `let` in a `macro-expand` body no longer hashes like reading the outer `let` it hides** (tier 2). Renaming a body `let` leaves the digest alone.
+- **A `let` or `as` name hides a table or function only where it is in scope** (tier 1). One bound inside a function body also hid the real source after that body, and `let T = T | join T on a` read its second `T` as the `let`. `find_source_references()` missed those sources, as did `find_table_references()` and `replace_table()` on an unbound parse.
 
 ## [0.4.0] — 2026-09-16
 
