@@ -290,6 +290,10 @@ table identifier. `_unwrap_source_expr` descends into the right child so
 syntactic table extraction still resolves `T`. Replacement targets only `T`,
 not the `database(...)`/`cluster(...)` calls.
 
+Tier 2 keeps the qualifiers. `path_heads` reads the calls on a path's left
+side and `_read_qualifiers` sorts them: a `cluster` or `database` with one
+string literal goes to its own field, every other call to `scope`.
+
 ### Structural wrappers
 The AST contains `List`, `SeparatedElement`, and similar wrappers with no
 logical weight. The `KustoWalker` base in `utils/analysis.py` traverses them

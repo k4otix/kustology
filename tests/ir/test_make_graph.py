@@ -108,3 +108,14 @@ def test_a_make_graph_without_a_written_arrow_degrades_instead_of_raising(
     assert isinstance(op, MakeGraphOp)
     assert op.direction is None, "an unwritten arrow is not invented"
     assert (op.source.name or None) == source, "the written columns survive"
+
+
+def test_a_node_table_qualifier_is_not_read_as_an_edge_column():
+    """``src`` is a column of ``Edges``, which the qualifier does not read."""
+    ir = parse(
+        "Edges | make-graph src --> dst with workspace(src).Nodes on n", schema=SCHEMA,
+    ).to_ir()
+
+    (table,) = [t for t in find_all(ir, TableRef) if t.name == "Nodes"]
+
+    assert [(a.name, a.table) for c in table.scope for a in c.args] == [("src", None)]

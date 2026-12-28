@@ -18,7 +18,7 @@ import json
 
 import pytest
 
-from kustology import parse
+from kustology import FunctionSchema, parse
 from kustology.ir import (
     ColumnRef,
     DataTableSource,
@@ -259,6 +259,39 @@ def test_cluster_qualifier_is_recorded(builder):
     ir = builder.build("cluster('c').database('d').T | take 1")
     source = ir.main_pipeline.source
     assert (source.cluster, source.database, source.name) == ("c", "d", "T")
+
+
+# --- other qualifiers, and qualified calls ---------------------------------
+
+
+def test_scope_keeps_its_name_as_written(builder):
+    """``cluster`` and ``database`` fold case; a pattern's name must not."""
+    source = builder.build("Workspace('w').T | take 1").main_pipeline.source
+    assert [(c.name, [a.value for a in c.args]) for c in source.scope] == [("Workspace", ["w"])]
+
+
+def test_a_scope_entry_is_typed_like_any_other_call():
+    ir = parse("T | where x == toscalar(ago(1d).a)").to_ir()
+    calls = [(c.name, c.result_type.value, c.is_time_func) for c in find_all(ir, FuncCall)]
+    assert ("ago", "datetime", True) in calls
+
+
+def test_a_qualified_call_records_every_part():
+    query = "cluster('c').database('d').F(1) | take 1"
+    source = parse(query).to_ir().main_pipeline.source
+    assert isinstance(source, FuncCallSource)
+    assert (source.cluster, source.database, source.name) == ("c", "d", "F")
+    assert [a.value for a in source.args] == [1]
+    assert (source.span.text_start, source.span.width) == (0, 31)
+
+
+def test_a_bound_qualified_call_carries_its_declared_columns():
+    """``NetDB`` is the database a schema dict binds under."""
+    schema = {"F": FunctionSchema(parameters=(), returns="(a:long)")}
+    source = parse("database('NetDB').F() | take 1", schema=schema).to_ir().main_pipeline.source
+    assert isinstance(source, FuncCallSource)
+    assert source.result_schema is not None
+    assert source.result_schema.columns == {"a": "long"}
 
 
 # --- wildcards --------------------------------------------------------------

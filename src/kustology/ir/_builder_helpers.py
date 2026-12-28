@@ -193,16 +193,14 @@ def is_wildcarded_name(name_node: Any) -> bool:
     return str(getattr(name_node, "Kind", "")) == "WildcardedName"
 
 
-def _qualifier_argument(node: Any) -> tuple[str, str] | None:
+def qualifier_argument(node: Any) -> tuple[str, str] | None:
     """Read ``database('d')`` into ``("database", "d")``; anything else is ``None``.
 
-    The argument comes from ``LiteralValue``, so the quoting style (``'d'`` /
-    ``"d"``) does not reach the IR. The fallback uses ``node_text``
-    (``IncludeTrivia.Minimal``) instead of ``ToString()``
-    (``IncludeTrivia.All``), so a comment before the argument cannot reach the
-    hash. ``LiteralValue`` wins for every spelling a comment can precede here,
-    so the fallback hardens against a latent hazard of the same class the URI
-    fallback in :func:`read_external_data` guards against.
+    Only one string literal is a name the IR can hold as a string. A variable,
+    a number, a second argument or none at all stays a call, so
+    ``database(d)`` cannot read as ``database('d')``. The argument comes from
+    ``LiteralValue``, so the quoting style (``'d'`` / ``"d"``) does not reach
+    the IR.
     """
     if str(type(node).__name__) != "FunctionCallExpression":
         return None
@@ -214,31 +212,24 @@ def _qualifier_argument(node: Any) -> tuple[str, str] | None:
         return None
     arg_list = getattr(node, "ArgumentList", None)
     exprs = getattr(arg_list, "Expressions", None) if arg_list is not None else None
-    if exprs is None or exprs.Count == 0:
+    if exprs is None or exprs.Count != 1:
         return None
     first = exprs[0]
     first = getattr(first, "Element", first)
-    value = getattr(first, "LiteralValue", None)
-    if value is None:
-        from ..utils.walker import node_text
-        return fname, node_text(first).strip().strip("@").strip("\"'")
-    return fname, str(value)
+    # By ``Kind``: a ``dynamic``'s ``LiteralValue`` is a string as well.
+    if str(getattr(first, "Kind", "")) not in (
+        "StringLiteralExpression", "CompoundStringLiteralExpression",
+    ):
+        return None
+    return fname, str(first.LiteralValue)
 
 
-def extract_qualified_table_ref(
-    node: Any,
-) -> tuple[str | None, str | None, str, bool] | None:
-    """Decompose a qualified table ``PathExpression`` into its parts.
+def path_table_name(node: Any) -> tuple[str, bool] | None:
+    """Read the name a ``PathExpression`` ends in, as ``(name, is_wildcard)``.
 
-    Returns ``(cluster, database, name, is_wildcard)``, or ``None`` when the
-    node is not a path ending in a name.
-
-    ``cluster("c").database("d").T`` nests left-associatively: the outer
-    ``PathExpression``'s ``Expression`` is itself a ``PathExpression`` whose
-    ``Selector`` is the ``database(...)`` call. The qualifiers sit at no fixed
-    position, so walking that left spine is what collects them. A plain dotted
-    path (``A.B.T``) contributes no qualifiers and still yields its trailing
-    name.
+    ``None`` when the node is not a path ending in a name. A plain dotted path
+    (``A.B.T``) yields its trailing name; :func:`path_heads` reads the calls
+    before it.
     """
     if str(type(node).__name__) != "PathExpression":
         return None
@@ -246,32 +237,27 @@ def extract_qualified_table_ref(
     if sel is None or str(type(sel).__name__) != "NameReference":
         return None
     name_node = getattr(sel, "Name", None)
-    name = visit_name(name_node)
-    is_wildcard = is_wildcarded_name(name_node)
+    return visit_name(name_node), is_wildcarded_name(name_node)
 
-    cluster: str | None = None
-    database: str | None = None
 
-    def record(candidate: Any) -> None:
-        nonlocal cluster, database
-        qualifier = _qualifier_argument(candidate)
-        if qualifier is None:
-            return
-        which, value = qualifier
-        if which == "cluster":
-            cluster = value
-        else:
-            database = value
+def path_heads(node: Any) -> list[Any]:
+    """Return the calls qualifying a path's last segment, in source order.
 
+    ``cluster("c").database("d").T`` nests left-associatively: the outer
+    ``PathExpression``'s ``Expression`` is itself a ``PathExpression`` whose
+    ``Selector`` is the ``database(...)`` call. The qualifiers sit at no fixed
+    position, so walking that left spine is what collects them. Names on the
+    spine (``A`` in ``A.T``) are not calls and are left out.
+    """
+    heads: list[Any] = []
     left = getattr(node, "Expression", None)
     while left is not None:
-        if str(type(left).__name__) == "PathExpression":
-            record(getattr(left, "Selector", None))
-            left = getattr(left, "Expression", None)
-            continue
-        record(left)
-        break
-    return cluster, database, name, is_wildcard
+        is_path = str(type(left).__name__) == "PathExpression"
+        call = getattr(left, "Selector", None) if is_path else left
+        if str(type(call).__name__) == "FunctionCallExpression":
+            heads.append(call)
+        left = getattr(left, "Expression", None) if is_path else None
+    return heads[::-1]
 
 
 def read_external_data(

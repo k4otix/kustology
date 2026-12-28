@@ -61,6 +61,25 @@ c > n`). A bare table alias (`let A = OtherTable;`) has no use-site
 escape at all and stays bind-state dependent: see `AGENTS.md`'s note on
 `semantic_hash` bind-state dependence.
 
+### Qualified sources
+
+A table or a function call read from somewhere else keeps every qualifier
+it was written with, on the `TableRef` or `FuncCallSource`:
+
+| in the query | in the IR |
+| --- | --- |
+| `cluster('c').database('d').T` | `cluster="c"`, `database="d"` |
+| `workspace('w').T` | `scope` holds the call `workspace('w')` |
+| `database(d).T`, `database().T` | `scope` holds the call as written |
+
+`cluster` and `database` hold one string literal each. `scope` is a list of
+`FuncCall` nodes, in source order, for everything else. It also catches
+calls that are not remote sources: a `declare pattern` call, and the `f()`
+of `toscalar(f().a)`. Check the call's `name` before treating an entry as a
+workspace.
+
+A name qualifying another name (`A.T`) is not recorded.
+
 ### Resolving columns through an alias
 
 A bound parse resolves columns through a tabular alias. In

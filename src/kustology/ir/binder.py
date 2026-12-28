@@ -823,6 +823,8 @@ class SchemaAttacher:
         """
         for name in type(node).model_fields:  # type: ignore[attr-defined]
             for child in _models_in(getattr(node, name)):
+                if isinstance(child, TableRef):
+                    continue  # its qualifiers are not expressions over this scope
                 if isinstance(child, Pipeline):
                     self._walk_pipeline(child, inherited)
                 elif isinstance(child, Expr):

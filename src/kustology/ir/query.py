@@ -189,7 +189,15 @@ class TableRef(BaseModel):
     ``database`` and ``cluster`` hold the qualifiers the query stated.
     ``database('d1').T`` and ``database('d2').T`` read two different tables,
     so folding the qualifiers away would give them one node and one
-    ``semantic_hash``.
+    ``semantic_hash``. Each holds a single string literal. ``scope`` holds
+    every other call that qualifies the name, in source order:
+    ``workspace('w').T``, ``database(d).T`` with a variable, and
+    ``database().T``, which names the current database.
+
+    An entry in ``scope`` is not always a remote source. A ``declare pattern``
+    call (``P('x').['y']``) and a property read off a call inside
+    ``toscalar(f().a)`` lower the same way. Entries are ordinary ``FuncCall``
+    nodes, so ``find_all(ir, FuncCall)`` reaches them.
 
     ``is_wildcard`` marks a pattern: ``union T*`` matches a set of tables, and
     without the flag it is indistinguishable from a literal table called
@@ -201,6 +209,7 @@ class TableRef(BaseModel):
     name: str
     database: str | None = None
     cluster: str | None = None
+    scope: list[FuncCall] = []
     is_wildcard: bool = False
     span: Span
 
@@ -278,12 +287,21 @@ class FuncCallSource(BaseModel):
     Microsoft's binder gives it land on :attr:`result_schema`, and
     ``SchemaAttacher`` labels each downstream :attr:`ColumnRef.table
     <kustology.ir.expr.ColumnRef.table>` with the function's name.
+
+    ``database``, ``cluster`` and ``scope`` hold the qualifiers of
+    ``database('d').F()``, as they do on :class:`TableRef`. The binder resolves
+    a qualified call only in a database it was given, so
+    ``workspace('w').F()``, and ``F`` in any other database, has no
+    ``result_schema``.
     """
 
     model_config = {"extra": "forbid"}
     kind: Literal["func_call_source"] = "func_call_source"
     name: str
     args: list[AnyExpr] = []
+    database: str | None = None
+    cluster: str | None = None
+    scope: list[FuncCall] = []
     # Microsoft's ``ResultType`` for the call, closed symbols only, the same
     # contract ``Pipeline.result_schema`` carries: ``None`` on an unbound parse
     # and whenever the declared return is open. Volatile: see

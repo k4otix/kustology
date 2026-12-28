@@ -245,6 +245,7 @@ protecting.
 | `canonical()`, `AnyExpr`, and `ir.__all__` list every `Expr` subclass | `tests/ir/test_canonical_coverage.py` |
 | Our `result_schema` equals Microsoft's `ResultType`, in order | `tests/ir/test_binder_oracle.py` (bound leg and dict-path leg) |
 | `semantic_hash` splits queries that differ and merges those that don't | `tests/ir/test_hash_battery.py` |
+| A name written after a dot is never renamed to a local one | `tests/ir/test_hash_battery.py` (the `-named-like-a-` pairs) |
 | `semantic_hash` does not move when a schema is supplied | `tests/ir/test_semantic_hash_bind_invariance.py` |
 | An unmodeled operator's `raw_text` hashes as its token sequence, with spacing folded out | `tests/ir/test_normalize_raw_text.py` |
 | A qualified `ColumnRef` carries its scope name and resolves to no table | `tests/ir/test_scan.py`, `tests/ir/test_graph_patterns.py` |

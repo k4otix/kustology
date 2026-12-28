@@ -39,7 +39,6 @@ from ._builder_helpers import (
     PERCENTILE_AGGREGATES,
     extract_hints,
     extract_named_param,
-    extract_qualified_table_ref,
     is_table_symbol,
     is_wildcarded_name,
     literal_kind_for,
@@ -47,7 +46,10 @@ from ._builder_helpers import (
     map_semantic_info,
     named_param_name,
     named_param_value,
+    path_heads,
+    path_table_name,
     percentile_token,
+    qualifier_argument,
     read_external_data,
     read_named_params,
     read_row_schema,
@@ -1265,24 +1267,23 @@ class IRBuilder:
             if kind == "PathExpression" and isinstance(source, UnknownSource):
                 # `cluster("c").database("d").T` / `database("d").T` /
                 # `database("d").*`. The qualifiers are part of what the query
-                # reads, so they ride on the TableRef.
-                qualified = extract_qualified_table_ref(n)
-                if qualified is not None and qualified[2]:
+                # reads, so they ride on the TableRef, or on the
+                # FuncCallSource when the path ends in a call.
+                qualified = path_table_name(n)
+                if qualified is not None and qualified[0]:
                     source = self._visit_table_ref(n)
+                    return
+                call = n.Selector
+                heads = path_heads(n)
+                if heads and str(type(call).__name__) == "FunctionCallExpression":
+                    source = self._read_call_source(n, call, heads)
                     return
 
             if kind == "FunctionCallExpression":
                 # User-defined table-valued function at source position
                 # (for example `findAnomalies(field) | summarize ...`).
                 if isinstance(source, UnknownSource):
-                    # Syntactic only: a table-valued source name is not
-                    # looked up through the binder. See ``_read_func_call``.
-                    name, args = self._read_func_call(n, prefer_symbol=False)
-                    call_source = FuncCallSource(name=name, args=args, span=to_span(n))
-                    columns = table_symbol_columns(getattr(n, "ResultType", None))
-                    if columns is not None:
-                        call_source.result_schema = TabularSchema(columns=columns)
-                    source = call_source
+                    source = self._read_call_source(n, n, [])
                 return
 
             if kind == "DataTableExpression":
@@ -1369,13 +1370,12 @@ class IRBuilder:
         """
         span = to_span(node)
         if str(type(node).__name__) == "PathExpression":
-            qualified = extract_qualified_table_ref(node)
-            if qualified is not None and qualified[2]:
-                cluster, database, tbl, is_wildcard = qualified
+            qualified = path_table_name(node)
+            if qualified is not None and qualified[0]:
+                tbl, is_wildcard = qualified
                 return TableRef(
                     name=tbl,
-                    database=database,
-                    cluster=cluster,
+                    **self._read_qualifiers(path_heads(node)),
                     is_wildcard=is_wildcard,
                     span=span,
                 )
@@ -1428,6 +1428,40 @@ class IRBuilder:
         """
         columns, rows = self._read_datatable(node)
         return DataTableSource(columns=columns, rows=rows, span=to_span(node))
+
+    def _read_call_source(self, node: Any, call: Any, heads: list[Any]) -> FuncCallSource:
+        """Read ``call``, qualified by ``heads``, into a source spanning ``node``."""
+        # Syntactic only: a table-valued source name is not looked up through
+        # the binder. See ``_read_func_call``.
+        name, args = self._read_func_call(call, prefer_symbol=False)
+        source = FuncCallSource(
+            name=name, args=args, span=to_span(node), **self._read_qualifiers(heads),
+        )
+        columns = table_symbol_columns(getattr(node, "ResultType", None))
+        if columns is not None:
+            source.result_schema = TabularSchema(columns=columns)
+        return source
+
+    def _read_qualifiers(self, heads: list[Any]) -> dict[str, Any]:
+        """Sort a path's qualifying calls into ``cluster``, ``database`` and ``scope``.
+
+        A repeated ``cluster`` or ``database`` goes to ``scope`` too, so
+        neither one is lost.
+        """
+        fields: dict[str, Any] = {}
+        scope: list[FuncCall] = []
+        for head in heads:
+            native = qualifier_argument(head)
+            if native is not None and native[0] not in fields:
+                fields[native[0]] = native[1]
+                continue
+            name, args = self._read_func_call(head, prefer_symbol=False)
+            call = FuncCall(
+                name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(head),
+            )
+            map_semantic_info(head, call)
+            scope.append(call)
+        return {**fields, "scope": scope}
 
     def _read_func_call(
         self, node: Any, *, prefer_symbol: bool,
