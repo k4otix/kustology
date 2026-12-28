@@ -2572,7 +2572,8 @@ class IRBuilder:
 
         The alias hides an outer ``let`` or parameter of the same name, so it
         leaves ``_let_names`` and ``_param_names`` for the length of the body.
-        Both are restored in ``finally``, so a name a body ``let`` binds does
+        A body ``let`` hides a parameter from the next statement on.
+        Both sets are restored in ``finally``, so a name a body ``let`` binds does
         not survive the operator — the same restore
         :meth:`_visit_function_body` does around a ``let``-function's body.
         """
@@ -2620,6 +2621,7 @@ class IRBuilder:
                         binding = self._visit_let_statement(stmt)
                         body_lets.append(binding)
                         self._let_names.add(binding.name)
+                        self._param_names.discard(binding.name)
                     elif net_kind == "ExpressionStatement":
                         pipeline = self._visit_pipeline(stmt.Expression)
                         if inner is None:

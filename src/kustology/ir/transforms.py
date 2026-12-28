@@ -434,10 +434,15 @@ def _follows_a_dot(node: BaseModel, field_name: str, index: int) -> bool:
 
 
 def _macro_body(op: MacroExpandOp) -> list[BaseModel]:
-    """Return every statement of a ``macro-expand`` body, in source order."""
-    items: list[BaseModel] = [*op.body_lets, *op.body_statements, *op.additional_pipelines]
+    """Return every statement of a ``macro-expand`` body, in source order.
+
+    Hand-built IR can have no real spans. The sort is stable, so its statements
+    keep the order of this list, which puts the tabular ones in body order.
+    """
+    items: list[BaseModel] = [*op.body_lets, *op.body_statements]
     if op.pipeline is not None:
         items.append(op.pipeline)
+    items.extend(op.additional_pipelines)
 
     def start(item: BaseModel) -> int:
         span = span_of(item)

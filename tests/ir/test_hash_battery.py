@@ -532,6 +532,11 @@ MUST_DIFFER = [
         "let A = 1; macro-expand EG as X (let B = 2; T | where a == A)",
     ),
     (
+        "macro-expand-body-let-hides-a-parameter",
+        "let f = (p:long) { macro-expand EG as X (let p = 2; T | where a == p) }; f(1)",
+        "let f = (p:long) { macro-expand EG as X (let q = 2; T | where a == p) }; f(1)",
+    ),
+    (
         "macro-expand-body-let-before-or-after-its-use",
         "let b = 1; macro-expand EG as X (let b = 2; T | where a == b)",
         "let b = 1; macro-expand EG as X (T | where a == b; let b = 2)",
@@ -1025,6 +1030,12 @@ MUST_EQUAL = [
         "macro-expand-body-let-rename",
         "macro-expand EG as X (let b = 1; T | where a == b)",
         "macro-expand EG as X (let c = 1; T | where a == c)",
+    ),
+    # The body `let`'s own right-hand side still reads the parameter.
+    (
+        "macro-expand-body-let-that-hides-a-parameter-rename",
+        "let f = (p:long) { macro-expand EG as X (let p = p; T | where a == p) }; f(1)",
+        "let f = (p:long) { macro-expand EG as X (let q = p; T | where a == q) }; f(1)",
     ),
     (
         "macro-expand-entity-reads-the-outer-let",
