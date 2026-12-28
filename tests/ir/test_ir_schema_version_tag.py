@@ -51,8 +51,8 @@ def _tag_error(excinfo: pytest.ExceptionInfo[ValidationError]) -> dict:
 )
 def test_a_dump_carries_the_ir_schema_version(dump_kwargs):
     ir = parse(PLAIN).to_ir()
-    assert ir.model_dump(mode="json", **dump_kwargs)["ir_schema_version"] == "0.3"
-    assert json.loads(ir.model_dump_json(**dump_kwargs))["ir_schema_version"] == "0.3"
+    assert ir.model_dump(mode="json", **dump_kwargs)["ir_schema_version"] == "0.4"
+    assert json.loads(ir.model_dump_json(**dump_kwargs))["ir_schema_version"] == "0.4"
 
 
 @pytest.mark.parametrize("loader", LOADERS.values(), ids=LOADERS.keys())
@@ -68,7 +68,7 @@ def test_a_dump_tagged_with_another_version_is_rejected(loader):
     with pytest.raises(ValidationError) as excinfo:
         loader(payload)
     error = _tag_error(excinfo)
-    assert error["ctx"] == {"found": "0.2", "expected": "0.3"}
+    assert error["ctx"] == {"found": "0.2", "expected": "0.4"}
 
 
 @pytest.mark.parametrize("loader", LOADERS.values(), ids=LOADERS.keys())
@@ -77,7 +77,7 @@ def test_an_untagged_dump_is_rejected(loader):
     del payload["ir_schema_version"]
     with pytest.raises(ValidationError) as excinfo:
         loader(payload)
-    assert _tag_error(excinfo)["ctx"] == {"found": None, "expected": "0.3"}
+    assert _tag_error(excinfo)["ctx"] == {"found": None, "expected": "0.4"}
 
 
 @pytest.mark.parametrize("loader", LOADERS.values(), ids=LOADERS.keys())
