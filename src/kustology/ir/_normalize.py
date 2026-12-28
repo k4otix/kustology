@@ -221,7 +221,7 @@ def canonical(expr: Any) -> str:
             # discriminator in the digested dump tell the two apart.
             return e.name
         if isinstance(e, (GraphElementRef, QualifierName)):
-            # The bare element name, with no qualifier: a qualified use is a
+            # A bare name in both. A graph element's property is a
             # ``ColumnRef`` and takes the branch above.
             return e.name
         if isinstance(e, TypedNameDecl):

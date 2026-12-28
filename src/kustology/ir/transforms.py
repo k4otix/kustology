@@ -420,9 +420,9 @@ def _follows_a_dot(node: BaseModel, field_name: str, index: int) -> bool:
     """Whether item ``index`` of ``node.field_name`` is written after a dot.
 
     A name after a dot belongs to what precedes it, so no ``let`` binds it.
-    The first ``scope`` entry is the head of its path, and can be a local
-    function (``toscalar(f().a)``), unless ``cluster`` or ``database`` came
-    before it.
+    The first ``scope`` entry is the head of its path, and can be a local name
+    (``a.T``) or a local function (``f().T``), unless ``cluster`` or
+    ``database`` came before it.
     """
     if isinstance(node, PathExpr):
         return field_name == "selector"

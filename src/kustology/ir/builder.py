@@ -609,8 +609,8 @@ class IRBuilder:
         self._let_names: set[str] = set()
         # Names bound by the parameters of the function declaration being
         # visited, empty everywhere else. A parameter shadows a same-named
-        # ``let`` for the length of the body, so both reading sites subtract
-        # this set from ``_let_names``. :meth:`_visit_function_declaration`
+        # ``let`` for the length of the body, so the reading sites check this
+        # set as well as ``_let_names``. :meth:`_visit_function_declaration`
         # saves and restores both.
         self._param_names: set[str] = set()
         # Names ``alias database`` declares anywhere in the query. The bundled
@@ -1272,8 +1272,8 @@ class IRBuilder:
                 return
 
             if kind == "PathExpression" and isinstance(source, UnknownSource):
-                # `cluster("c").database("d").T` / `database("d").T` /
-                # `database("d").*`. The qualifiers are part of what the query
+                # `cluster("c").database("d").T` / `database("d").*` / `A.T`.
+                # The steps before the last are part of what the query
                 # reads, so they ride on the TableRef, or on the
                 # FuncCallSource when the path ends in a call.
                 qualified = path_table_name(n)

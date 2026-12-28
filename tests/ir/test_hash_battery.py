@@ -349,8 +349,9 @@ MUST_DIFFER = [
         'cluster("c1").database("d").T | count',
         'cluster("c2").database("d").T | count',
     ),
-    # `scope`: every qualifying call that is not a one-literal `cluster` or
-    # `database`. Each pair differs in one part of what the query reads.
+    # `scope`: every step of the path from the first one that is not a
+    # one-literal `cluster` or `database`. Each pair differs in one part of
+    # what the query reads.
     ("table-scope-argument", "workspace('w1').T | count", "workspace('w2').T | count"),
     ("table-scope-name", "workspace('x').T | count", "app('x').T | count"),
     ("table-scope-vs-bare", "arg('').T | count", "T | count"),

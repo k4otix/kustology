@@ -141,8 +141,9 @@ the name after the dot belongs to what precedes it, so a `let` or a
 parameter that shares it leaves it alone.
 
 A source's qualifiers are not on that list. `workspace('w1').T` and
-`workspace('w2').T` are two digests, and so are `database(d).T` and
-`database('d').T`. `database()` names the current database, so
+`workspace('w2').T` are two digests, and so are `A.T` and `B.T`, and
+`database(d).T` and `database('d').T`. `database()` names the current
+database, so
 `database().T` and `T` usually read the same table, but they differ when a
 `let` is named `T`. The digest keeps them apart.
 
@@ -171,8 +172,9 @@ opt-in transform, and it leaves operand order alone.
   shadowing column created by an earlier `extend`. Deciding by symbol
   instead needs a bound parse, which would make the digest depend on bind
   state. See [`tier2-ir.md`](tier2-ir.md) for the full shadowing behavior.
-- A name that qualifies another name is not recorded: `A.T` and `B.T`, where
-  `A` and `B` come from `alias database`, share a digest.
+- The names `alias database` and `macro-expand ... as X` declare are hashed
+  as written, so renaming one moves the digest. A source name that both a
+  `let` and an `alias database` declare is hashed as written too.
 - A qualified function after `invoke` is not recorded: `invoke
   database('d1').F()` and `invoke database('d2').G()` share a digest.
 - The call-site rename only fires for a `let` whose right-hand side is

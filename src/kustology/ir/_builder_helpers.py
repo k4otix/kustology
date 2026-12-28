@@ -228,8 +228,8 @@ def path_table_name(node: Any) -> tuple[str, bool] | None:
     """Read the name a ``PathExpression`` ends in, as ``(name, is_wildcard)``.
 
     ``None`` when the node is not a path ending in a name. A plain dotted path
-    (``A.B.T``) yields its trailing name; :func:`path_heads` reads the calls
-    before it.
+    (``A.B.T``) yields its trailing name; :func:`path_heads` reads the
+    steps before it.
     """
     if str(type(node).__name__) != "PathExpression":
         return None
