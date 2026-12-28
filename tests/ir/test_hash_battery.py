@@ -527,6 +527,16 @@ MUST_DIFFER = [
         "alias database ['$let0'] = database('e'); let x = 1; let ['$let0'] = 2; T | where a == ['$let0']",
     ),
     (
+        "macro-expand-body-let-hides-an-outer-let",
+        "let B = 1; macro-expand EG as X (let B = 2; T | where a == B)",
+        "let A = 1; macro-expand EG as X (let B = 2; T | where a == A)",
+    ),
+    (
+        "macro-expand-body-let-before-or-after-its-use",
+        "let b = 1; macro-expand EG as X (let b = 2; T | where a == b)",
+        "let b = 1; macro-expand EG as X (T | where a == b; let b = 2)",
+    ),
+    (
         "macro-expand-body-alias-shares-an-outer-let-name",
         "let A = database('e'); macro-expand EG as X (alias database A = database('d'); A.T | count)",
         "let B = database('e'); macro-expand EG as X (alias database A = database('d'); B.T | count)",
@@ -1003,6 +1013,29 @@ MUST_EQUAL = [
         "macro-expand-body-parameter-rename",
         "let f = (X:long, p:long) { macro-expand EG as X (T | where a == p) }; T",
         "let f = (X:long, q:long) { macro-expand EG as X (T | where a == q) }; T",
+    ),
+    # A function and a scalar share the alias's name. Which operand is read
+    # first must not decide whether `abs(x)` is the built-in.
+    (
+        "and-order-with-two-lets-named-like-an-alias",
+        "alias database abs = database('d'); let abs = 5; T | where abs(x) == 2 and toscalar(macro-expand EG as X (let f = () { let abs = () { 1 }; T | where a == abs() }; f())) == 1",
+        "alias database abs = database('d'); let abs = 5; T | where toscalar(macro-expand EG as X (let f = () { let abs = () { 1 }; T | where a == abs() }; f())) == 1 and abs(x) == 2",
+    ),
+    (
+        "macro-expand-body-let-rename",
+        "macro-expand EG as X (let b = 1; T | where a == b)",
+        "macro-expand EG as X (let c = 1; T | where a == c)",
+    ),
+    (
+        "macro-expand-entity-reads-the-outer-let",
+        "let b = 1; macro-expand entity_group [database(b)] as X (let b = 3; T)",
+        "let c = 1; macro-expand entity_group [database(c)] as X (let b = 3; T)",
+    ),
+    # The outer `let` is read again after the operator, where the body's ends.
+    (
+        "macro-expand-body-let-ends-with-the-operator",
+        "let b = 1; macro-expand EG as X (let b = 2; T); T | where a == b",
+        "let c = 1; macro-expand EG as X (let b = 2; T); T | where a == c",
     ),
     # The parameter is read again after the operator, where the alias has ended.
     (
