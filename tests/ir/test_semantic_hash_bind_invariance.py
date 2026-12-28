@@ -47,6 +47,7 @@ ASIM = {
             id="let-alias",
         ),
         pytest.param("database('NetDB').F() | where a == 'x'", id="qualified-call"),
+        pytest.param("T | invoke database('NetDB').F()", id="qualified-invoke"),
         pytest.param("let a = database('NetDB'); a.T | count", id="dotted-let"),
         pytest.param("macro-expand entity_group [database('NetDB')] as X (X.T | count)", id="macro-expand-alias"),
         pytest.param("T | join U on $left.a == $right.b", id="join"),

@@ -175,8 +175,6 @@ opt-in transform, and it leaves operand order alone.
 - The names `alias database` and `macro-expand ... as X` declare are hashed
   as written, so renaming one moves the digest. So does renaming a `let` or
   a function parameter that shares its name with an `alias database`.
-- A qualified function after `invoke` is not recorded: `invoke
-  database('d1').F()` and `invoke database('d2').G()` share a digest.
 - The call-site rename only fires for a `let` whose right-hand side is
   itself a function. A binding that merely aliases one (`let g = f; g()`)
   keeps the name as written, so `let g = f; g()` and `let f = …; f()`

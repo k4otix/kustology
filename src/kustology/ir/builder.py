@@ -1463,12 +1463,7 @@ class IRBuilder:
                 continue
             kind = str(type(head).__name__)
             if kind == "FunctionCallExpression":
-                name, args = self._read_func_call(head, prefer_symbol=False)
-                call = FuncCall(
-                    name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(head),
-                )
-                map_semantic_info(head, call)
-                scope.append(call)
+                scope.append(self._read_call(head))
                 continue
             if kind == "NameReference":
                 name = visit_name(head.Name)
@@ -1479,21 +1474,34 @@ class IRBuilder:
             scope.append(self._visit_expr(head))
         return {**fields, "scope": scope}
 
+    def _read_call(self, node: Any) -> FuncCall:
+        """Read a call under the name the query wrote.
+
+        :meth:`_visit_expr` rewrites some built-ins into other nodes, such as
+        ``isnull(x)``. That would lose a function of the same name here.
+        """
+        name, args = self._read_func_call(node, prefer_symbol=False)
+        call = FuncCall(
+            name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(node),
+        )
+        map_semantic_info(node, call)
+        return call
+
     def _read_func_call(
         self, node: Any, *, prefer_symbol: bool,
     ) -> tuple[str, list[AnyExpr]]:
         """Read a ``FunctionCallExpression``'s name and arguments.
 
         Shared by the source-position branch of :meth:`_visit_pipeline`
-        (builds :class:`~kustology.ir.query.FuncCallSource`) and the
+        (builds :class:`~kustology.ir.query.FuncCallSource`), the
         expression-position ``FunctionCallExpression`` branch of
-        :meth:`_visit_expr` (builds :class:`~kustology.ir.expr.FuncCall`), the
-        ``read_external_data`` pattern: one construct read two ways is how two
-        readings drift.
+        :meth:`_visit_expr` (builds :class:`~kustology.ir.expr.FuncCall`) and
+        :meth:`_read_call`, the ``read_external_data`` pattern: one construct
+        read two ways is how two readings drift.
 
-        The two positions name the call differently, and ``prefer_symbol``
-        carries that difference inside one reader. Unifying them would move
-        ``semantic_hash`` for one of the two positions. Each call site records
+        Expression position names the call differently from the others, and
+        ``prefer_symbol`` carries that difference inside one reader. Unifying
+        them would move ``semantic_hash`` for one side. Each call site records
         why its own ``prefer_symbol`` value fits its position.
 
         ``prefer_symbol=True`` tries ``node.ReferencedSymbol.Name`` (the
@@ -2006,10 +2014,16 @@ class IRBuilder:
 
         if kind == "InvokeOperator":
             func_node = getattr(n, "Function", None) or getattr(n, "FunctionCall", None)
-            func_expr = self._visit_expr(func_node) if func_node is not None else None
-            if not isinstance(func_expr, FuncCall):
-                func_expr = FuncCall(name="<unparsed>", args=[], span=span)
-            return InvokeOp(func=func_expr, span=span)
+            qualifiers: dict[str, Any] = {}
+            if str(type(func_node).__name__) == "PathExpression":
+                qualifiers = self._read_qualifiers(path_heads(func_node))
+                func_node = func_node.Selector
+            func = (
+                self._read_call(func_node)
+                if str(type(func_node).__name__) == "FunctionCallExpression"
+                else FuncCall(name="<unparsed>", args=[], span=span)
+            )
+            return InvokeOp(func=func, span=span, **qualifiers)
 
         if kind == "FindOperator":
             pred = (
