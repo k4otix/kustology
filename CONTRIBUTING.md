@@ -48,7 +48,8 @@ runtime is not on a standard path.
 7. Open a PR. Changes reach `main` through a pull request only, and squash
    is the one merge style the ruleset allows, so your branch lands as a
    single commit. CI runs the same checks on Linux across Python 3.10–3.14,
-   with macOS and Windows sanity cells on 3.14. `test`, `test-ir`, and `lint`
+   with a Windows sanity cell on 3.14; macOS runs only in the weekly
+   `canary.yml`. `test`, `test-ir`, and `lint`
    in `.github/workflows/test.yml` are the loop above; every other job in
    that workflow has no local counterpart and is listed below:
 
