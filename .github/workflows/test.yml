@@ -31,8 +31,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
-      # Every cell reports: a Windows or macOS failure must not hide behind a
-      # cancelled Linux matrix, and vice versa.
+      # Every cell reports: a Windows failure must not hide behind a cancelled
+      # Linux matrix, and vice versa.
+      #
+      # No macOS cell: GitHub often has no hosted macOS runner free, and a job
+      # that never starts would block the merge. The weekly canary covers macOS.
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
@@ -40,8 +43,6 @@ jobs:
         include:
           - os: windows-latest
             python: "3.14"  # Sanity check latest Python on Windows
-          - os: macos-latest
-            python: "3.14"  # Sanity check latest Python on Apple Silicon
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@2729a7c62761011636927c1fdd6ae297c79cf96c # v2.24.1
