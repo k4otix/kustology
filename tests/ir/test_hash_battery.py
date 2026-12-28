@@ -555,6 +555,11 @@ MUST_DIFFER = [
         "let G = (t:(*)) { t }; T | invoke workspace('w').G()",
     ),
     (
+        "invoke-database-function-named-like-a-let",
+        "let F = (t:(*)) { t }; T | invoke database('d').F()",
+        "let G = (t:(*)) { t }; T | invoke database('d').G()",
+    ),
+    (
         "invoke-remote-step-named-like-a-let",
         "let f = () { 1 }; T | invoke database('d').f().F()",
         "let g = () { 1 }; T | invoke database('d').g().F()",
@@ -1288,6 +1293,11 @@ MUST_EQUAL = [
         "invoke-let-named-like-a-built-in",
         "let isnull = (t:(*), x:long) { t | take x }; T | invoke isnull(1)",
         "let f = (t:(*), x:long) { t | take x }; T | invoke f(1)",
+    ),
+    (
+        "let-function-named-like-a-time-function",
+        "let ago = (x:long) { x }; T | extend y = ago(1)",
+        "let f = (x:long) { x }; T | extend y = f(1)",
     ),
     # ...and through `invoke`, a third call site that builds the
     # expression-position class. One map-gated branch covers all three.

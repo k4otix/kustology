@@ -632,6 +632,10 @@ def _canonicalize_let_names(ir: QueryIR, macro_bodies: dict[int, list[BaseModel]
             canonical = visible.get(node.name)
             if canonical in function_lets:
                 object.__setattr__(node, "name", canonical)
+                if isinstance(node, FuncCall):
+                    # The builder sets the flag from the name alone, and this
+                    # call reads the ``let``, not a built-in.
+                    object.__setattr__(node, "is_time_func", False)
         for field_name in type(node).model_fields:
             for i, item in enumerate(_models_in(getattr(node, field_name))):
                 rename(item, visible, _follows_a_dot(node, field_name, i))

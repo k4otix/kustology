@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - **`TableRef`, `FuncCallSource` and `InvokeOp` keep every qualifier** (tier 2). `cluster` and `database` hold the one-literal calls that start a path, and `scope` holds every step after them, with a bare name as the new `QualifierName` node. `TableRef.database` is unset for `database(d).T` and `c.database('d').T`; read `scope` for those. See [Qualified sources](docs/tier2-ir.md#qualified-sources).
-- **The release that ships this must bump `IR_SCHEMA_VERSION` and `SEMANTIC_HASH_SCHEME`.** Digests move for queries that use a dotted name, a qualifier in `scope`, a qualified call (also after `invoke`), or a `macro-expand` alias or body `let`, and for a dotted name that matches a local one. They also move for `invoke` of a function named `case`, `iif`, `isnull`, `isnotnull`, `isempty`, `isnotempty` or `not`.
+- **The release that ships this must bump `IR_SCHEMA_VERSION` and `SEMANTIC_HASH_SCHEME`.** Digests move for queries that use a dotted name, a qualifier in `scope`, a qualified call (also after `invoke`), or a `macro-expand` alias or body `let`, and for a dotted name that matches a local one. They also move for `invoke` of a function named `case`, `iif`, `isnull`, `isnotnull`, `isempty`, `isnotempty` or `not`, and for a call to a `let` function named like a time function, such as `ago`.
 
 ### Fixed
 

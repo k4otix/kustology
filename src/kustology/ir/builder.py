@@ -1478,7 +1478,7 @@ class IRBuilder:
         """Read a call under the name the query wrote.
 
         :meth:`_visit_expr` rewrites some built-ins into other nodes, such as
-        ``isnull(x)``. A call on a path or after ``invoke`` is not the built-in.
+        ``isnull(x)``. That would lose a function of the same name here.
         """
         name, args = self._read_func_call(node, prefer_symbol=False)
         call = FuncCall(
