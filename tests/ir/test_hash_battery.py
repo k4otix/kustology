@@ -380,6 +380,8 @@ MUST_DIFFER = [
     ("database-variable-vs-literal", "database(d).T | count", "database('d').T | count"),
     ("database-extra-argument", "database('d', 'x').T | count", "database('d').T | count"),
     ("database-number-vs-string", "database(1).T | count", "database('1').T | count"),
+    # A dynamic's ``LiteralValue`` is a string too.
+    ("database-dynamic-vs-string", "database(dynamic(1)).T | count", "database('1').T | count"),
     (
         "database-repeated",
         "database('d1').database('d2').T | count",

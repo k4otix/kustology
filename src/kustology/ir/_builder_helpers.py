@@ -216,10 +216,12 @@ def qualifier_argument(node: Any) -> tuple[str, str] | None:
         return None
     first = exprs[0]
     first = getattr(first, "Element", first)
-    value = getattr(first, "LiteralValue", None)
-    if not isinstance(value, str):
+    # By ``Kind``: a ``dynamic``'s ``LiteralValue`` is a string as well.
+    if str(getattr(first, "Kind", "")) not in (
+        "StringLiteralExpression", "CompoundStringLiteralExpression",
+    ):
         return None
-    return fname, value
+    return fname, str(first.LiteralValue)
 
 
 def path_table_name(node: Any) -> tuple[str, bool] | None:
