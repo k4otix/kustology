@@ -517,6 +517,16 @@ MUST_DIFFER = [
         "alias database A = database('e'); let B = database('d'); let A = database('f'); A.T | count",
     ),
     (
+        "path-parameter-and-alias-share-a-name",
+        "alias database A = database('d'); let f = (A:long) { A.T | count }; f(1)",
+        "alias database A = database('d'); let f = (B:long) { B.T | count }; f(1)",
+    ),
+    (
+        "alias-named-like-a-canonical-let",
+        "alias database ['$let0'] = database('e'); let x = 1; let ['$let0'] = 2; T | where a == x",
+        "alias database ['$let0'] = database('e'); let x = 1; let ['$let0'] = 2; T | where a == ['$let0']",
+    ),
+    (
         "macro-expand-body-alias-shares-an-outer-let-name",
         "let A = database('e'); macro-expand EG as X (alias database A = database('d'); A.T | count)",
         "let B = database('e'); macro-expand EG as X (alias database A = database('d'); B.T | count)",

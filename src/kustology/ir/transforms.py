@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+from collections.abc import Iterator
 from typing import Any
 
 from pydantic import BaseModel
@@ -435,6 +436,8 @@ def _follows_a_dot(node: BaseModel, field_name: str, index: int) -> bool:
 def _canonicalize_let_names(ir: QueryIR) -> None:
     """Rename every ``let`` binding to ``$let<i>`` and every function parameter to ``$param<i>``.
 
+    A name that an ``alias database`` shares is kept, as ``$let.A`` or ``$param.A``.
+
     Renaming follows scope-walk order and runs on the hash's deep copy only. A
     ``let`` name is a local label with no meaning outside the query, so
     ``let X = …; X | take 1`` and ``let Y = …; Y | take 1`` must hash alike.
@@ -531,16 +534,24 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
     seen: set[int] = set()
     # The canonical names of the bindings that bound a *function*, which is
     # what a call site is allowed to rename through. One query-global set
-    # suffices because a canonical name is unique across the query: once
+    # suffices because a canonical name is unique across the query, or holds
+    # the written name (``$let.A``), which no other name maps to: once
     # ``visible`` has answered which binding a name reaches from here, scope is
     # resolved and only "what did that binding bind" is left. Shadowing follows
     # -- ``let f = () { … }; let f = 5;`` leaves ``visible["f"]`` pointing at
     # the scalar's canonical name, which is not in here.
     function_lets: set[str] = set()
-    # The bundled binder does not resolve ``alias database``, so it cannot say
-    # whether ``A.T`` reads the alias or a ``let`` of the same name. Such a
-    # ``let`` keeps its name, so the digest still shows which one shares it.
     alias_names = {alias.name for alias in find_all(ir, AliasStmt)}
+
+    def canonical_name(prefix: str, numbers: Iterator[int], written: str) -> str:
+        """Return ``$let<i>`` or ``$param<i>``, or ``$let.A`` for a name an alias shares.
+
+        The bundled binder does not resolve ``alias database``, so it cannot
+        say whether ``A.T`` reads the alias or a local ``A``. The digest keeps
+        the name to show which local shares it. The dot keeps the result apart
+        from every numbered name.
+        """
+        return f"{prefix}.{written}" if written in alias_names else f"{prefix}{next(numbers)}"
 
     def rename(node: BaseModel, visible: dict[str, str], dotted: bool = False) -> None:
         """Rewrite every reference under ``node`` against ``visible``.
@@ -599,7 +610,7 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
             # The right-hand side is resolved *before* this binding enters
             # scope, so a self-reference names whatever it named to the parser.
             rename(binding, visible)
-            canonical = written if written in alias_names else f"$let{next(counter)}"
+            canonical = canonical_name("$let", counter, written)
             visible[written] = canonical
             if binding.rhs_function is not None:
                 function_lets.add(canonical)
@@ -654,7 +665,7 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
         map, so the last declaration of a duplicated name wins, the rule a
         shadowing redeclaration follows everywhere else.
         """
-        canonical = [f"$param{next(param_counter)}" for _ in decls]
+        canonical = [canonical_name("$param", param_counter, d.name) for d in decls]
         param_map = dict(zip((d.name for d in decls), canonical, strict=True))
         for decl, name in zip(decls, canonical, strict=True):
             object.__setattr__(decl, "name", name)
