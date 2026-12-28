@@ -418,3 +418,54 @@ def test_a_resolver_returning_a_scalar_type_name_falls_back_with_a_warning(caplo
     records = [r for r in caplog.records if r.levelname == "WARNING"]
     assert len(records) == 1
     assert "'getWatchlist'" in records[0].getMessage()
+
+
+ORIGIN_SCHEMA = {
+    "T": {"a": "long"},
+    "P": FunctionSchema(returns="(a:long)"),
+    "count": FunctionSchema(returns="(a:long)"),
+}
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        pytest.param("P() | take 1", {"schema": {"P"}}, id="schema"),
+        pytest.param("P | take 1", {"schema": {"P"}}, id="schema-without-parentheses"),
+        pytest.param("let P = (x:long) { x + 1 }; print P(1)", {"local": {"P"}}, id="let"),
+        pytest.param(
+            "let f = () { let P = () { T }; P() }; union f(), P()",
+            {"schema": {"P"}, "local": {"f", "P"}},
+            id="one-name-from-both",
+        ),
+        pytest.param(
+            "union count(), (T | summarize count())",
+            {"schema": {"count"}, "builtin": {"count"}},
+            id="one-name-schema-and-built-in",
+        ),
+        pytest.param("T | evaluate bag_unpack(a)", {"builtin": {"bag_unpack"}}, id="plug-in"),
+        pytest.param("union NoSuch(), workspace('w').P()", {}, id="unresolved"),
+    ],
+)
+def test_origin_says_where_the_binder_found_a_function(query, expected):
+    bound = parse(query, schema=ORIGIN_SCHEMA)
+    found = {o: bound.get_referenced_functions(origin=o) for o in ("builtin", "schema", "local")}
+    assert {o: names for o, names in found.items() if names} == expected
+
+
+@pytest.mark.parametrize(
+    ("schema", "kwargs", "message"),
+    [
+        pytest.param(None, {"origin": "schema"}, "requires a bound parse", id="unbound"),
+        pytest.param(
+            ORIGIN_SCHEMA,
+            {"origin": "schema", "force_syntactic": True},
+            "requires a bound parse",
+            id="force-syntactic",
+        ),
+        pytest.param(ORIGIN_SCHEMA, {"origin": "Schema"}, "origin must be one of", id="misspelled"),
+    ],
+)
+def test_origin_is_refused_where_it_would_silently_find_nothing(schema, kwargs, message):
+    with pytest.raises(ValueError, match=message):
+        parse("P()", schema=schema).get_referenced_functions(**kwargs)

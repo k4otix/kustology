@@ -11,6 +11,7 @@ from .bridge import GlobalState, KustoCode
 from .services import _analyze_guarded, _diagnostic_dicts
 from .spans import SourceRef, TextSpan, TimeExpr
 from .utils.analysis import (
+    FunctionOrigin,
     collect_nodes,
     find_source_references,
     find_table_references,
@@ -243,14 +244,23 @@ class KustoQuery:
         """
         return get_referenced_columns(self._code, force_syntactic=force_syntactic)
 
-    def get_referenced_functions(self, force_syntactic: bool = False) -> set[str]:
+    def get_referenced_functions(
+        self,
+        force_syntactic: bool = False,
+        *,
+        origin: FunctionOrigin | None = None,
+    ) -> set[str]:
         """Return the set of function names the query calls.
 
         Semantic mode reads the binder's symbols, syntactic mode the callee
-        positions — see
+        positions. ``origin="schema"`` keeps the functions the schema declares,
+        ``"local"`` those the query defines and ``"builtin"`` Microsoft's own;
+        it needs a bound parse and raises ``ValueError`` without one. See
         :func:`kustology.utils.analysis.get_referenced_functions`.
         """
-        return get_referenced_functions(self._code, force_syntactic=force_syntactic)
+        return get_referenced_functions(
+            self._code, force_syntactic=force_syntactic, origin=origin
+        )
 
     def get_structural_hash(self) -> str:
         """SHA256 over the AST shape — "same query modulo the data".

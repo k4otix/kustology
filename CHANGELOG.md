@@ -6,6 +6,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **`get_referenced_functions(origin=...)`** (tier 1, [#96](https://github.com/k4otix/kustology/issues/96)) keeps only the functions declared by the schema (`"schema"`), defined by a `let` (`"local"`), or built in (`"builtin"`). It raises `ValueError` on an unbound parse.
+
 ### Changed
 
 - **`TableRef`, `FuncCallSource` and `InvokeOp` keep every qualifier** (tier 2). `cluster` and `database` hold the one-literal calls that start a path, and `scope` holds every step after them, with a bare name as the new `QualifierName` node. `TableRef.database` is unset for `database(d).T` and `c.database('d').T`; read `scope` for those. See [Qualified sources](docs/tier2-ir.md#qualified-sources).

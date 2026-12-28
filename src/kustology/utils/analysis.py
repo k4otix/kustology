@@ -5,6 +5,7 @@
 
 import hashlib
 import warnings
+from typing import Literal, get_args
 
 from .._text import Utf16Offsets
 from ..bridge import ColumnSymbol, FunctionSymbol, KustoFacts, TableSymbol
@@ -133,6 +134,9 @@ def _is_token_kind(kind: str) -> bool:
         return kind in _TOKEN_KINDS
     return kind.endswith("Token")  # pragma: no cover — reflection failed
 
+
+#: Where the binder found a function; see :func:`get_referenced_functions`.
+FunctionOrigin = Literal["builtin", "schema", "local"]
 
 _TIME_LITERAL_KINDS = frozenset({
     "DateTimeLiteralExpression", "TimespanLiteralExpression",
@@ -678,7 +682,21 @@ def get_referenced_columns(kusto_code, force_syntactic: bool = False) -> set[str
     return cols
 
 
-def get_referenced_functions(kusto_code, force_syntactic: bool = False) -> set[str]:
+def _function_origin(kusto_code, symbol) -> str:
+    """Return where the binder found ``symbol``, as a ``FunctionOrigin``."""
+    if kusto_code.Globals.IsBuiltInFunction(symbol):
+        return "builtin"
+    if kusto_code.Globals.IsDatabaseFunction(symbol):
+        return "schema"
+    return "local"
+
+
+def get_referenced_functions(
+    kusto_code,
+    force_syntactic: bool = False,
+    *,
+    origin: FunctionOrigin | None = None,
+) -> set[str]:
     """Return the set of function names called in the query.
 
     Semantic mode reads ``ReferencedSymbol`` and keeps only ``FunctionSymbol``
@@ -687,7 +705,27 @@ def get_referenced_functions(kusto_code, force_syntactic: bool = False) -> set[s
     back to ``NameReference`` nodes in a function-callee position. It is fast,
     needs no schema, and cannot distinguish a built-in from a let-bound
     callable of the same name.
+
+    ``origin`` keeps only the functions the binder found in one place:
+    ``"schema"`` for one the schema declares, ``"local"`` for one the query
+    defines with ``let``, and ``"builtin"`` for one of Microsoft's. The binder
+    decides for each reference, so one name can have two origins in a query.
+    ``ValueError`` is raised where nothing was bound to ask.
+
+    Semantic mode leaves out a name the binder could not resolve, such as
+    ``NoSuch()`` or ``workspace("w").F()``. Read ``diagnostics`` for those.
     """
+    if origin is not None:
+        if origin not in get_args(FunctionOrigin):
+            raise ValueError(
+                f"origin must be one of {get_args(FunctionOrigin)}; got {origin!r}."
+            )
+        if force_syntactic or not kusto_code.HasSemantics:
+            raise ValueError(
+                "origin requires a bound parse: use parse(text, schema=...) without "
+                "force_syntactic. A parse given a schema is still unbound if "
+                "Microsoft's analyzer failed; see its diagnostics."
+            )
     syntax = kusto_code.Syntax
 
     if not force_syntactic and kusto_code.HasSemantics:
@@ -696,7 +734,9 @@ def get_referenced_functions(kusto_code, force_syntactic: bool = False) -> set[s
             syntax, lambda n: str(n.Kind) == "NameReference"
         ):
             sym = node.ReferencedSymbol
-            if sym is not None and isinstance(sym, FunctionSymbol):
+            if sym is None or not isinstance(sym, FunctionSymbol):
+                continue
+            if origin is None or _function_origin(kusto_code, sym) == origin:
                 funcs.add(sym.Name)
         return funcs
 
