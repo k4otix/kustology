@@ -8,6 +8,8 @@ A table is one of them. The other three are a function call, an
 table name stands and is invisible to ``find_table_references``.
 """
 
+import pytest
+
 from kustology import SourceRef, parse
 
 WATCHLIST = (
@@ -147,3 +149,37 @@ def test_module_level_find_source_references():
     ]
     assert refs[0].span.text(query) == "Audit"
     assert isinstance(refs[0], SourceRef)
+
+
+SCOPED_NAMES = [
+    pytest.param("let f = () { let X = U | take 1; X | count }; union f(), (X | count)", id="let-in-a-body"),
+    pytest.param("let f = () { U | as X | count }; union f(), (X | count)", id="as-in-a-body"),
+    pytest.param("let X = X | join X on a; U | join X on a", id="let-reads-its-own-name-twice"),
+    pytest.param("let X = () { X | count }; union U, X()", id="function-reads-a-table-of-its-own-name"),
+]
+
+
+@pytest.mark.parametrize("query", SCOPED_NAMES)
+def test_a_local_name_hides_a_table_only_where_the_binder_says_so(query):
+    """The syntactic walk and Microsoft's binder agree on which names are tables."""
+    schema = {"X": {"a": "long"}, "U": {"a": "long"}}
+
+    def tables(q):
+        return [(r.name, r.span) for r in q.find_source_references() if r.kind == "table"]
+
+    bound = parse(query, schema=schema)
+    assert bound.diagnostics == []
+    assert tables(parse(query)) == tables(bound)
+
+
+def test_a_let_in_a_body_does_not_hide_a_function_outside_it():
+    query = "let f = () { let P = () { T }; P() }; union f(), P()"
+    assert [r.span.start for r in parse(query).find_source_references() if r.name == "P"] == [49]
+
+
+def test_a_let_in_a_macro_expand_body_does_not_hide_a_table_after_it():
+    query = (
+        "macro-expand entity_group [cluster('a').database('b')] as s "
+        "(let T = s.U | take 1; T | count); T | count"
+    )
+    assert parse(query).replace_table("T", "N").endswith("T | count); N | count")

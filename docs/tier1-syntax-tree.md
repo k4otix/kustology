@@ -360,6 +360,32 @@ reaches `find_source_references()` only where it stands as a source, so
 `T | where a > ago(1h)` gives `{'ago'}` from the first and the table `T` alone
 from the second.
 
+On a bound parse, `origin` keeps the functions the binder found in one place:
+`"schema"`, `"local"` for a `let`, or `"builtin"`. That separates a workspace
+function from a `let` of the same name:
+
+```python
+from kustology import FunctionSchema, parse
+
+schema = {"MyParser": FunctionSchema()}
+
+parse("MyParser() | take 1", schema=schema).get_referenced_functions(origin="schema")
+# {'MyParser'}
+parse("let MyParser = (x:long){x+1}; print MyParser(1)", schema=schema).get_referenced_functions(origin="schema")
+# set()
+```
+
+- `origin` raises `ValueError` on an unbound parse and with
+  `force_syntactic=True`.
+- A function the binder could not resolve is left out, with or without
+  `origin`. That includes one in another workspace or database, such as
+  `workspace("w").MyParser()`. Read `diagnostics` to find those.
+- The binder decides for each reference. With a schema function named `count`,
+  `count()` as a source is the schema's and `summarize count()` is the
+  built-in, so both origins report it. `let strlen = ...` does not replace the
+  built-in `strlen`, which stays `"builtin"`.
+- A reference without a call counts too: `let g = MyParser` reports `MyParser`.
+
 ## Lexical spans
 
 `kustology.lexical` reports positions Microsoft's parser already decided

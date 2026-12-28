@@ -5,6 +5,7 @@
 
 import hashlib
 import warnings
+from typing import Literal, get_args
 
 from .._text import Utf16Offsets
 from ..bridge import ColumnSymbol, FunctionSymbol, KustoFacts, TableSymbol
@@ -134,6 +135,9 @@ def _is_token_kind(kind: str) -> bool:
     return kind.endswith("Token")  # pragma: no cover — reflection failed
 
 
+#: Where the binder found a function; see :func:`get_referenced_functions`.
+FunctionOrigin = Literal["builtin", "schema", "local"]
+
 _TIME_LITERAL_KINDS = frozenset({
     "DateTimeLiteralExpression", "TimespanLiteralExpression",
 })
@@ -154,6 +158,9 @@ _SOURCE_EXPR_KINDS = {
 # The kinds that carry a name, and so can be shadowed by a ``let``, an ``as``
 # alias, or a function parameter.
 _NAMED_SOURCE_KINDS = frozenset({"table", "function"})
+
+# The constructs whose body is a scope of its own for ``let`` and ``as`` names.
+_BODY_KINDS = frozenset({"FunctionBody", "MacroExpandOperator"})
 
 
 def _source_name(kind: str, node) -> str | None:
@@ -235,6 +242,16 @@ def _is_wildcard_name(node) -> bool:
     return name is not None and str(name.Kind) == "WildcardedName"
 
 
+def _block_end(node) -> int:
+    """Return where the function or ``macro-expand`` body holding ``node`` ends.
+
+    Outside both, that is the end of the query.
+    """
+    while node.Parent is not None and str(node.Kind) not in _BODY_KINDS:
+        node = node.Parent
+    return node.End
+
+
 def _collect_source_refs(syntax) -> list:
     """Return every ``(kind, name, node)`` in a source position.
 
@@ -246,9 +263,9 @@ def _collect_source_refs(syntax) -> list:
     Four kinds of name occupy a table-source position without being a table,
     and each is excluded here:
 
-    * a name bound by ``let``, from that ``let`` onward — see the shadowing
-      rule below;
-    * a name bound by ``| as X``, from the ``as`` operator onward;
+    * a name bound by ``let``, from the end of that statement to the end of the
+      function or ``macro-expand`` body holding it, or of the query;
+    * a name bound by ``| as X``, from the ``as`` operator to the same end;
     * a table-typed parameter of a user-defined function, inside the body of
       the function that declares it;
     * a wildcard pattern such as ``union T*``.
@@ -262,51 +279,28 @@ def _collect_source_refs(syntax) -> list:
     the ``U`` of ``union T, U`` sits outside ``g``'s body, so it is the real
     table and only ``g``'s own ``U`` is the parameter.
 
-    Shadowing follows the same rule. In ``let T = T | where ...; T | take 1``
-    the right-hand side ``T`` is the real table, because KQL evaluates a
-    binding's RHS in the scope outside its own name and a ``let`` cannot be
-    recursive. Every later ``T`` is the alias. A flat name-keyed filter drops
-    both, so the RHS occurrences of the name a statement is itself binding are
-    recorded by source span and exempted from the filter. Names bound by
-    earlier ``let`` statements are in scope on a RHS and stay excluded there.
+    A ``let`` takes effect after its own statement because it cannot be
+    recursive. In ``let T = T | join T on a; T | take 1`` both names on the
+    right-hand side are the real table, and only the last ``T`` is the alias.
 
     A function call is filtered by the same three name-keyed rules, so a
     function the query itself declares is not a source: ``let f = (){ T |
     count }; f() | count`` reports ``T`` alone. The two anonymous kinds carry
     no name, so only the span dedup applies to them.
     """
-    # (name, TextStart of its binder) — a name is in scope from there on.
-    let_vars: list[tuple[str, int]] = []
-    as_aliases: list[tuple[str, int]] = []
-    # (name, body start, body end) — a parameter is bound inside one body.
-    param_scopes: list[tuple[str, int, int]] = []
-    unshadowed = set()  # (TextStart, Width) of let-RHS refs that are tables
+    # (name, start, end) — where a ``let``, ``as`` or parameter name is in scope.
+    scopes: list[tuple[str, int, int]] = []
     refs = []
-
-    # A binding's right-hand side is exempt from the filter only where an
-    # earlier ``let`` has not already bound the name.
-    def _is_let_alias(name: str, start: int) -> bool:
-        return any(
-            name == bound and start >= let_start for bound, let_start in let_vars
-        )
 
     class Walker(KustoWalker):
         def pre_visit(self, node):
             kind = str(node.Kind)
 
             if kind == "LetStatement":
-                rhs = node.GetChild(3)
-                if rhs is not None:
-                    for source_kind, ref in _unwrap_source_expr(rhs):
-                        # `let_vars` here holds only the *earlier* bindings:
-                        # this statement's own name is added below.
-                        name = _source_name(source_kind, ref)
-                        if name and not _is_let_alias(name, ref.TextStart):
-                            unshadowed.add((ref.TextStart, ref.Width))
-                        refs.append((source_kind, ref))
+                refs.extend(_unwrap_source_expr(node.GetChild(3)))
                 name_node = node.GetChild(1)
                 if name_node is not None:
-                    let_vars.append((node_name(name_node), node.TextStart))
+                    scopes.append((node_name(name_node), node.End, _block_end(node)))
                 return
 
             if kind == "FunctionDeclaration":
@@ -328,13 +322,13 @@ def _collect_source_refs(syntax) -> list:
                         continue
                     param_name = getattr(name_and_type, "Name", None)
                     if param_name is not None:
-                        param_scopes.append((node_name(param_name), start, end))
+                        scopes.append((node_name(param_name), start, end))
                 return
 
             if kind == "AsOperator":
                 alias = getattr(node, "Name", None)
                 if alias is not None:
-                    as_aliases.append((node_name(alias), node.TextStart))
+                    scopes.append((node_name(alias), node.TextStart, _block_end(node)))
                 return
 
             if kind in ("PipeExpression", "ExpressionStatement"):
@@ -363,15 +357,10 @@ def _collect_source_refs(syntax) -> list:
 
     Walker().visit(syntax)
 
-    def _is_function_parameter(name: str, start: int) -> bool:
+    def _is_local(name: str, start: int) -> bool:
         return any(
-            name == param and body_start <= start < body_end
-            for param, body_start, body_end in param_scopes
-        )
-
-    def _is_as_alias(name: str, start: int) -> bool:
-        return any(
-            name == alias and start >= as_start for alias, as_start in as_aliases
+            name == bound and scope_start <= start < scope_end
+            for bound, scope_start, scope_end in scopes
         )
 
     out = []
@@ -387,9 +376,7 @@ def _collect_source_refs(syntax) -> list:
                 continue
             if not name:
                 continue
-            if _is_let_alias(name, span[0]) and span not in unshadowed:
-                continue
-            if _is_as_alias(name, span[0]) or _is_function_parameter(name, span[0]):
+            if _is_local(name, span[0]):
                 continue
         seen.add(span)
         out.append((source_kind, name, ref))
@@ -695,7 +682,21 @@ def get_referenced_columns(kusto_code, force_syntactic: bool = False) -> set[str
     return cols
 
 
-def get_referenced_functions(kusto_code, force_syntactic: bool = False) -> set[str]:
+def _function_origin(kusto_code, symbol) -> str:
+    """Return where the binder found ``symbol``, as a ``FunctionOrigin``."""
+    if kusto_code.Globals.IsBuiltInFunction(symbol):
+        return "builtin"
+    if kusto_code.Globals.IsDatabaseFunction(symbol):
+        return "schema"
+    return "local"
+
+
+def get_referenced_functions(
+    kusto_code,
+    force_syntactic: bool = False,
+    *,
+    origin: FunctionOrigin | None = None,
+) -> set[str]:
     """Return the set of function names called in the query.
 
     Semantic mode reads ``ReferencedSymbol`` and keeps only ``FunctionSymbol``
@@ -704,7 +705,27 @@ def get_referenced_functions(kusto_code, force_syntactic: bool = False) -> set[s
     back to ``NameReference`` nodes in a function-callee position. It is fast,
     needs no schema, and cannot distinguish a built-in from a let-bound
     callable of the same name.
+
+    ``origin`` keeps only the functions the binder found in one place:
+    ``"schema"`` for one the schema declares, ``"local"`` for one the query
+    defines with ``let``, and ``"builtin"`` for one of Microsoft's. The binder
+    decides for each reference, so one name can have two origins in a query.
+    ``ValueError`` is raised where nothing was bound to ask.
+
+    Semantic mode leaves out a name the binder could not resolve, such as
+    ``NoSuch()`` or ``workspace("w").F()``. Read ``diagnostics`` for those.
     """
+    if origin is not None:
+        if origin not in get_args(FunctionOrigin):
+            raise ValueError(
+                f"origin must be one of {get_args(FunctionOrigin)}; got {origin!r}."
+            )
+        if force_syntactic or not kusto_code.HasSemantics:
+            raise ValueError(
+                "origin requires a bound parse: use parse(text, schema=...) without "
+                "force_syntactic. A parse given a schema is still unbound if "
+                "Microsoft's analyzer failed; see its diagnostics."
+            )
     syntax = kusto_code.Syntax
 
     if not force_syntactic and kusto_code.HasSemantics:
@@ -713,7 +734,9 @@ def get_referenced_functions(kusto_code, force_syntactic: bool = False) -> set[s
             syntax, lambda n: str(n.Kind) == "NameReference"
         ):
             sym = node.ReferencedSymbol
-            if sym is not None and isinstance(sym, FunctionSymbol):
+            if sym is None or not isinstance(sym, FunctionSymbol):
+                continue
+            if origin is None or _function_origin(kusto_code, sym) == origin:
                 funcs.add(sym.Name)
         return funcs
 
