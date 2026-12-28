@@ -71,14 +71,25 @@ it was written with, on the `TableRef` or `FuncCallSource`:
 | `cluster('c').database('d').T` | `cluster="c"`, `database="d"` |
 | `workspace('w').T` | `scope` holds the call `workspace('w')` |
 | `database(d).T`, `database().T` | `scope` holds the call as written |
+| `A.T` | `scope` holds the name `A` |
+| `c.database('d').T` | `scope` holds `c`, then the call `database('d')` |
 
-`cluster` and `database` hold one string literal each. `scope` is a list of
-`FuncCall` nodes, in source order, for everything else. It also catches
-calls that are not remote sources: a `declare pattern` call, and the `f()`
-of `toscalar(f().a)`. Check the call's `name` before treating an entry as a
-workspace.
+`cluster` and `database` hold one string literal each, and only the calls
+that start the path fill them. `scope` is a list of every step from the
+first other one on, in source order. To find each database a query names,
+read `scope` as well as `database`.
 
-A name qualifying another name (`A.T`) is not recorded.
+Check an entry's `kind` before you read it:
+
+- `func_call` is a call. It isn't always a remote source: a
+  `declare pattern` call and the `f()` of `toscalar(f().a)` land here too,
+  so check its `name` before you treat it as a workspace.
+- `let_value_ref` is a name a `let` binds, and `column_ref` is a function
+  parameter. Only the first step on the path can be one of these.
+- `qualifier_name` is any other name, such as one from `alias database` or
+  `macro-expand`.
+- Any other kind is an expression, such as the `d['x']` of
+  `toscalar(d['x'].a)`.
 
 ### Resolving columns through an alias
 

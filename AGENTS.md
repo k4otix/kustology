@@ -290,9 +290,12 @@ table identifier. `_unwrap_source_expr` descends into the right child so
 syntactic table extraction still resolves `T`. Replacement targets only `T`,
 not the `database(...)`/`cluster(...)` calls.
 
-Tier 2 keeps the qualifiers. `path_heads` reads the calls on a path's left
+Tier 2 keeps the qualifiers. `path_heads` reads the steps on a path's left
 side and `_read_qualifiers` sorts them: a `cluster` or `database` with one
-string literal goes to its own field, every other call to `scope`.
+string literal goes to its own field while it starts the path, and every
+step from the first other one on goes to `scope`. A name there is a
+`QualifierName`, unless it is the path's first step and a `let` or parameter
+binds it.
 
 ### Structural wrappers
 The AST contains `List`, `SeparatedElement`, and similar wrappers with no

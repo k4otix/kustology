@@ -471,3 +471,15 @@ def test_func_call_name_reads_agree_across_positions():
     assert src.name == "materialized_view"
     names = {f.name for f in find_all(ir, FuncCall)}
     assert "tostring" in names
+
+
+def test_a_dotted_name_is_a_qualifier_and_not_a_column(builder):
+    ir = builder.build("A.T | count")
+    assert [(q.kind, q.name) for q in ir.main_pipeline.source.scope] == [("qualifier_name", "A")]
+    assert list(find_all(ir, ColumnRef)) == []
+
+
+def test_only_leading_literals_fill_cluster_and_database(builder):
+    source = builder.build("c.database('d').T | count").main_pipeline.source
+    assert (source.cluster, source.database) == (None, None)
+    assert [q.name for q in source.scope] == ["c", "database"]

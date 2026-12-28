@@ -27,7 +27,7 @@ from .spans import Span
 from .expr import (
     And, AnyExpr, Between, BinOp, BracketedExpr, CaseExpr, ColumnRef,
     CompoundNamedExpr, DataTableExpr, ElementExpr, Exists, Expr,
-    ExternalDataExpr, FuncCall, GraphElementRef,
+    ExternalDataExpr, FuncCall, GraphElementRef, QualifierName,
     LetValueRef, LiteralExpr, NamedExpr, Not, Or, PathExpr, RegexMatch,
     SetMembership, StarExpr, SubqueryExpr, ToScalarExpr, TypedNameDecl,
     TypeOfExpr, UnaryOp, UnknownExpr,
@@ -103,7 +103,7 @@ __all__ = [
     "And", "Or", "Not", "Exists", "RegexMatch", "CaseExpr", "UnknownExpr",
     "LiteralExpr", "FuncCall", "PathExpr", "ElementExpr", "StarExpr",
     "NamedExpr", "UnaryOp", "BracketedExpr", "CompoundNamedExpr",
-    "TypedNameDecl", "LetValueRef", "GraphElementRef", "TypeOfExpr",
+    "TypedNameDecl", "LetValueRef", "GraphElementRef", "QualifierName", "TypeOfExpr",
     "ToScalarExpr", "SubqueryExpr", "ExternalDataExpr", "DataTableExpr",
     # Operators
     "Operator", "FilterOp", "ExtendOp", "SummarizeOp", "ProjectOp",

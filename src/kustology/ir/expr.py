@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 AnyExpr = Annotated[Union[
     "BinOp", "UnaryOp", "SetMembership", "Between", "And", "Or", "Not",
     "Exists", "RegexMatch", "CaseExpr", "ColumnRef", "LetValueRef",
-    "GraphElementRef", "TypedNameDecl",
+    "GraphElementRef", "QualifierName", "TypedNameDecl",
     "LiteralExpr",
     "FuncCall", "PathExpr", "ElementExpr", "StarExpr", "NamedExpr",
     "CompoundNamedExpr", "BracketedExpr", "ToScalarExpr",
@@ -202,6 +202,20 @@ class GraphElementRef(Expr):
     """
 
     kind: Literal["graph_element_ref"] = "graph_element_ref"
+    name: str
+
+
+class QualifierName(Expr):
+    """A name written before a dot in a source: ``A`` in ``A.T``.
+
+    ``alias database`` and ``macro-expand`` declare such names. It is not a
+    :class:`ColumnRef`, so ``find_all(ir, ColumnRef)`` does not report a
+    column that does not exist. A name that starts the path and is bound by a
+    ``let`` or a function parameter keeps the node it has elsewhere, a
+    :class:`LetValueRef` or a :class:`ColumnRef`.
+    """
+
+    kind: Literal["qualifier_name"] = "qualifier_name"
     name: str
 
 
@@ -539,7 +553,7 @@ class UnknownExpr(Expr):
 # fails. ``query.py`` imports this one, so a module-level rebuild there runs
 # after these classes are defined.
 REBUILT_BY_QUERY_MODULE: tuple[type[BaseModel], ...] = (
-    LiteralExpr, ColumnRef, LetValueRef, GraphElementRef, TypedNameDecl, BinOp,
+    LiteralExpr, ColumnRef, LetValueRef, GraphElementRef, QualifierName, TypedNameDecl, BinOp,
     SetMembership,
     Between, And, Or, Not,
     FuncCall, CaseExpr, RegexMatch, Exists, PathExpr, ElementExpr, StarExpr,
