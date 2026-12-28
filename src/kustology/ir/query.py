@@ -202,8 +202,8 @@ class TableRef(BaseModel):
     call (``P('x').['y']``) and a property read inside ``toscalar(f().a)`` or
     ``toscalar(d['x'].a)`` lower the same way. A call is an ordinary
     ``FuncCall``, so ``find_all(ir, FuncCall)`` reaches it. A name is a
-    :class:`~kustology.ir.expr.QualifierName`, unless a ``let`` or a function
-    parameter binds it.
+    :class:`~kustology.ir.expr.QualifierName`, unless it is the path's first
+    step and a ``let`` or a function parameter binds it.
 
     ``is_wildcard`` marks a pattern: ``union T*`` matches a set of tables, and
     without the flag it is indistinguishable from a literal table called

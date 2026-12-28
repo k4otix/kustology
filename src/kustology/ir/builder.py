@@ -613,11 +613,6 @@ class IRBuilder:
         # set as well as ``_let_names``. :meth:`_visit_function_declaration`
         # saves and restores both.
         self._param_names: set[str] = set()
-        # Names ``alias database`` declares anywhere in the query. The bundled
-        # binder does not resolve them, so it cannot say whether the alias or a
-        # same-named ``let`` is read. ``_read_qualifiers`` keeps such a name as
-        # written instead of picking the ``let``.
-        self._alias_names: set[str] = set()
         # Names the enclosing operator declared as a scope: a ``scan`` step
         # name, a graph pattern element name. Empty everywhere else. A
         # ``PathExpression`` whose left name is in this set is a qualified
@@ -768,7 +763,6 @@ class IRBuilder:
 
         self._let_names = set()
         self._param_names = set()
-        self._alias_names = {visit_name(a.Name) for a in root.GetDescendants[AliasStatement]()}
         self._qualifier_names = set()
         self._element_names = set()
         let_bindings: list[LetBinding] = []
@@ -1478,7 +1472,7 @@ class IRBuilder:
                 continue
             if kind == "NameReference":
                 name = visit_name(head.Name)
-                is_local = name in self._param_names or name in self._let_names - self._alias_names
+                is_local = name in self._param_names or name in self._let_names
                 if i > 0 or not is_local:
                     scope.append(QualifierName(name=name, span=to_span(head)))
                     continue
@@ -2868,9 +2862,9 @@ class IRBuilder:
                     )
             if res is None:
                 selector = self._visit_expr(sel_node)
-                if isinstance(selector, LetValueRef):
+                if isinstance(selector, (LetValueRef, GraphElementRef)):
                     # A name after a dot belongs to what precedes it, so a
-                    # ``let`` that shares it does not bind it.
+                    # ``let`` or graph element that shares it does not bind it.
                     selector = ColumnRef(
                         name=selector.name,
                         span=selector.span,

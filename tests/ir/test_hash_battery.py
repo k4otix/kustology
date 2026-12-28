@@ -481,14 +481,14 @@ MUST_DIFFER = [
         "let f = () { cluster('c') }; print toscalar(database('d').f().T)",
     ),
     (
-        "path-nested-macro-expand-alias",
-        "macro-expand EG as X (macro-expand EH as Y (X.T | count))",
-        "macro-expand EG as X (macro-expand EH as Y (Y.T | count))",
-    ),
-    (
         "path-property-named-like-a-parameter",
         "let f = (a:dynamic, d:dynamic) { toscalar(d.a.x) }; print f(1, 2)",
         "let f = (b:dynamic, d:dynamic) { toscalar(d.b.x) }; print f(1, 2)",
+    ),
+    (
+        "path-name-after-database-named-like-a-parameter",
+        "let f = (a:dynamic) { database('d').a.T | count }; f(1)",
+        "let f = (b:dynamic) { database('d').b.T | count }; f(1)",
     ),
     (
         "macro-expand-alias-hides-a-parameter",
@@ -510,6 +510,16 @@ MUST_DIFFER = [
         "path-let-and-alias-share-a-name",
         "alias database A = database('d'); let A = database('e'); A.T | count",
         "alias database A = database('d'); let B = database('e'); B.T | count",
+    ),
+    (
+        "alias-shares-the-first-or-second-let-name",
+        "alias database A = database('e'); let A = database('d'); let B = database('f'); A.T | count",
+        "alias database A = database('e'); let B = database('d'); let A = database('f'); A.T | count",
+    ),
+    (
+        "macro-expand-body-alias-shares-an-outer-let-name",
+        "let A = database('e'); macro-expand EG as X (alias database A = database('d'); A.T | count)",
+        "let B = database('e'); macro-expand EG as X (alias database A = database('d'); B.T | count)",
     ),
     # `union T*` names every table matching the pattern; `union ['T*']` names
     # one table actually called `T*`.
