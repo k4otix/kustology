@@ -108,6 +108,9 @@ QUERIES = [
     # cluster() / database() qualified sources.
     'cluster("c").database("d").DeviceProcessEvents | take 10',
     'database("d").DeviceProcessEvents | where FileName == "cmd.exe"',
+    # Any other qualifier, on a table and on a call.
+    "workspace('w').DeviceProcessEvents | take 10",
+    "workspace('w').database('d').F(1) | take 10",
     # Scope-shaping operators (project / project-away / project-keep / project-reorder / parse / mv-expand).
     "DeviceProcessEvents | project FileName, AccountName | where FileName == 'cmd.exe'",
     "DeviceProcessEvents | project-away DeviceName, TimeGenerated",

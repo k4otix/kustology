@@ -349,6 +349,51 @@ MUST_DIFFER = [
         'cluster("c1").database("d").T | count',
         'cluster("c2").database("d").T | count',
     ),
+    # `scope`: every qualifying call that is not a one-literal `cluster` or
+    # `database`. Each pair differs in one part of what the query reads.
+    ("table-scope-argument", "workspace('w1').T | count", "workspace('w2').T | count"),
+    ("table-scope-name", "workspace('x').T | count", "app('x').T | count"),
+    ("table-scope-vs-bare", "arg('').T | count", "T | count"),
+    (
+        "table-scope-beside-database",
+        "workspace('w').database('d').T | count",
+        "database('d').T | count",
+    ),
+    (
+        "find-in-scope",
+        "find in (workspace('w1').T) where a == 1",
+        "find in (workspace('w2').T) where a == 1",
+    ),
+    ("search-in-scope", "search in (workspace('w1').T) 'x'", "search in (workspace('w2').T) 'x'"),
+    ("scope-no-argument-vs-empty", "arg().T | count", "arg('').T | count"),
+    ("scope-chained", "a('1').b('2').T | count", "a('1').b('3').T | count"),
+    (
+        "scope-second-argument",
+        ("declare pattern P = (a:string, b:string)[c:string] "
+        "{ ('x', 'y').['z'] = { T }; ('x', 'w').['z'] = { U }; }; P('x', 'y').['z']"),
+        ("declare pattern P = (a:string, b:string)[c:string] "
+        "{ ('x', 'y').['z'] = { T }; ('x', 'w').['z'] = { U }; }; P('x', 'w').['z']"),
+    ),
+    ("scope-variable-vs-literal", "workspace(w).T | count", "workspace('w').T | count"),
+    # `database()` names the current database and skips a local `let`.
+    ("database-no-argument", "database().T | count", "T | count"),
+    ("database-variable-vs-literal", "database(d).T | count", "database('d').T | count"),
+    ("database-extra-argument", "database('d', 'x').T | count", "database('d').T | count"),
+    ("database-number-vs-string", "database(1).T | count", "database('1').T | count"),
+    (
+        "database-repeated",
+        "database('d1').database('d2').T | count",
+        "database('d9').database('d2').T | count",
+    ),
+    ("call-database", "database('d1').F() | count", "database('d2').F() | count"),
+    (
+        "call-cluster",
+        "cluster('c1').database('d').F() | count",
+        "cluster('c2').database('d').F() | count",
+    ),
+    ("call-scope", "workspace('w1').F() | count", "workspace('w2').F() | count"),
+    ("call-name", "database('d').F() | count", "database('d').G() | count"),
+    ("call-argument", "database('d').F(1) | count", "database('d').F(2) | count"),
     # `union T*` names every table matching the pattern; `union ['T*']` names
     # one table actually called `T*`.
     ("wildcard-vs-quoted-table", "union T* | count", "union ['T*'] | count"),
@@ -783,6 +828,7 @@ MUST_EQUAL = [
     ("whitespace", "T | where a == 1", "T\n| where a==1"),
     ("trailing-comment", "T | where a == 1", "T | where a == 1 // note"),
     ("redundant-parens", "T | where a == 1", "T | where (a == 1)"),
+    ("remote-call-quote-style", "database('d').F()", 'database("d").F()'),
     ("consecutive-filters", "T | where a == 1 | where b == 2", "T | where a == 1 and b == 2"),
     ("and-assoc-flatten", "T | where a and (b and c)", "T | where (a and b) and c"),
     ("or-assoc-flatten", "T | where a or (b or c)", "T | where (a or b) or c"),

@@ -23,6 +23,7 @@ SCHEMA = {
     "T": {"a": "string", "b": "string", "k": "string"},
     "U": {"b": "string", "k": "string"},
     "SecurityEvent": {"Account": "string", "EventID": "int"},
+    "F": FunctionSchema(parameters=(), returns="(a:string)"),
 }
 
 # The ASIM parser idiom, shared with ``tests/test_function_schema.py``: a
@@ -45,6 +46,7 @@ ASIM = {
             "Base | where Account != ''",
             id="let-alias",
         ),
+        pytest.param("database('NetDB').F() | where a == 'x'", id="qualified-call"),
         pytest.param("T | join U on $left.a == $right.b", id="join"),
         pytest.param(
             "let f = (X:(*)) { X | where a > 1 | project a }; T | count",
