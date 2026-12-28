@@ -349,8 +349,9 @@ MUST_DIFFER = [
         'cluster("c1").database("d").T | count',
         'cluster("c2").database("d").T | count',
     ),
-    # `scope`: every qualifying call that is not a one-literal `cluster` or
-    # `database`. Each pair differs in one part of what the query reads.
+    # `scope`: every step of the path from the first one that is not a
+    # one-literal `cluster` or `database`. Each pair differs in one part of
+    # what the query reads.
     ("table-scope-argument", "workspace('w1').T | count", "workspace('w2').T | count"),
     ("table-scope-name", "workspace('x').T | count", "app('x').T | count"),
     ("table-scope-vs-bare", "arg('').T | count", "T | count"),
@@ -458,6 +459,92 @@ MUST_DIFFER = [
         "scope-after-cluster-named-like-a-let",
         "let database = () { U }; cluster('c').database(d).T | count",
         "let workspace = () { U }; cluster('c').workspace(d).T | count",
+    ),
+    # Every step of a dotted path is part of what the source reads.
+    ("dotted-table-name", "A.T | count", "B.T | count"),
+    ("dotted-table-second-name", "A.B.T | count", "B.T | count"),
+    ("dotted-call-qualifier", "A.F() | count", "B.F() | count"),
+    ("dotted-call-name", "A.F() | count", "A.G() | count"),
+    (
+        "path-indexed-head",
+        "let d = dynamic({}); print toscalar(d['x'].b)",
+        "let d = dynamic({}); print toscalar(d['y'].b)",
+    ),
+    (
+        "path-local-head",
+        "let a = database('d'); let b = database('e'); a.T | count",
+        "let a = database('d'); let b = database('e'); b.T | count",
+    ),
+    (
+        "path-local-call-vs-remote-call",
+        "let f = () { cluster('c') }; print toscalar(f().database('d').T)",
+        "let f = () { cluster('c') }; print toscalar(database('d').f().T)",
+    ),
+    (
+        "path-property-named-like-a-parameter",
+        "let f = (a:dynamic, d:dynamic) { toscalar(d.a.x) }; print f(1, 2)",
+        "let f = (b:dynamic, d:dynamic) { toscalar(d.b.x) }; print f(1, 2)",
+    ),
+    (
+        "path-name-after-database-named-like-a-parameter",
+        "let f = (a:dynamic) { database('d').a.T | count }; f(1)",
+        "let f = (b:dynamic) { database('d').b.T | count }; f(1)",
+    ),
+    (
+        "macro-expand-alias-hides-a-parameter",
+        "let f = (X:dynamic, Y:dynamic) { macro-expand EG as X (T | where a in (X.T)) }; T",
+        "let f = (Y:dynamic, X:dynamic) { macro-expand EG as X (T | where a in (Y.T)) }; T",
+    ),
+    (
+        "macro-expand-alias-hides-a-parameter-in-a-let",
+        "let f = (X:long, Y:long) { macro-expand EG as X (let y = X.T; y | count) }; T",
+        "let f = (Y:long, X:long) { macro-expand EG as X (let y = Y.T; y | count) }; T",
+    ),
+    (
+        "macro-expand-entity-parameter",
+        "let f = (X:string, Y:string) { macro-expand entity_group [database(X)] as X (X.T) }; T",
+        "let f = (Y:string, X:string) { macro-expand entity_group [database(X)] as X (X.T) }; T",
+    ),
+    # The bundled binder ignores aliases, so nothing shows which one is read.
+    (
+        "path-let-and-alias-share-a-name",
+        "alias database A = database('d'); let A = database('e'); A.T | count",
+        "alias database A = database('d'); let B = database('e'); B.T | count",
+    ),
+    (
+        "alias-shares-the-first-or-second-let-name",
+        "alias database A = database('e'); let A = database('d'); let B = database('f'); A.T | count",
+        "alias database A = database('e'); let B = database('d'); let A = database('f'); A.T | count",
+    ),
+    (
+        "path-parameter-and-alias-share-a-name",
+        "alias database A = database('d'); let f = (A:long) { A.T | count }; f(1)",
+        "alias database A = database('d'); let f = (B:long) { B.T | count }; f(1)",
+    ),
+    (
+        "alias-named-like-a-canonical-let",
+        "alias database ['$let0'] = database('e'); let x = 1; let ['$let0'] = 2; T | where a == x",
+        "alias database ['$let0'] = database('e'); let x = 1; let ['$let0'] = 2; T | where a == ['$let0']",
+    ),
+    (
+        "macro-expand-body-let-hides-an-outer-let",
+        "let B = 1; macro-expand EG as X (let B = 2; T | where a == B)",
+        "let A = 1; macro-expand EG as X (let B = 2; T | where a == A)",
+    ),
+    (
+        "macro-expand-body-let-hides-a-parameter",
+        "let f = (p:long) { macro-expand EG as X (let p = 2; T | where a == p) }; f(1)",
+        "let f = (p:long) { macro-expand EG as X (let q = 2; T | where a == p) }; f(1)",
+    ),
+    (
+        "macro-expand-body-let-before-or-after-its-use",
+        "let b = 1; macro-expand EG as X (let b = 2; T | where a == b)",
+        "let b = 1; macro-expand EG as X (T | where a == b; let b = 2)",
+    ),
+    (
+        "macro-expand-body-alias-shares-an-outer-let-name",
+        "let A = database('e'); macro-expand EG as X (alias database A = database('d'); A.T | count)",
+        "let B = database('e'); macro-expand EG as X (alias database A = database('d'); B.T | count)",
     ),
     # `union T*` names every table matching the pattern; `union ['T*']` names
     # one table actually called `T*`.
@@ -890,6 +977,88 @@ def test_must_differ(case_id, query_a, query_b):
 # ---------------------------------------------------------------------------
 
 MUST_EQUAL = [
+    # The first step of a path can be a local name; nothing after a dot is.
+    (
+        "path-head-rename-unpiped-call",
+        "let a = database('d'); a.F()",
+        "let b = database('d'); b.F()",
+    ),
+    (
+        "path-head-rename",
+        "let a = cluster('c'); a.database('d').T | count",
+        "let b = cluster('c'); b.database('d').T | count",
+    ),
+    (
+        "path-head-parameter-rename",
+        "let f = (p:dynamic) { toscalar(p.a) }; print f(1)",
+        "let f = (q:dynamic) { toscalar(q.a) }; print f(1)",
+    ),
+    (
+        "path-head-call-rename",
+        "let f = () { cluster('c') }; f().database('d').T | count",
+        "let g = () { cluster('c') }; g().database('d').T | count",
+    ),
+    ("path-parentheses", "(database('d')).T | count", "database('d').T | count"),
+    (
+        "property-named-like-an-unrelated-let",
+        "let a = 1; T | where d.a == 1",
+        "let z = 1; T | where d.a == 1",
+    ),
+    (
+        "macro-expand-alias-hides-a-let",
+        "let X = 1; macro-expand EG as X (X.T | where a in (X.U))",
+        "let Z = 1; macro-expand EG as X (X.T | where a in (X.U))",
+    ),
+    (
+        "macro-expand-alias-hides-a-renamed-parameter",
+        "let f = (X:long) { macro-expand EG as X (X.T | where a in (X.U)) }; T",
+        "let f = (Z:long) { macro-expand EG as X (X.T | where a in (X.U)) }; T",
+    ),
+    (
+        "macro-expand-body-parameter-rename",
+        "let f = (X:long, p:long) { macro-expand EG as X (T | where a == p) }; T",
+        "let f = (X:long, q:long) { macro-expand EG as X (T | where a == q) }; T",
+    ),
+    # A function and a scalar share the alias's name. Which operand is read
+    # first must not decide whether `abs(x)` is the built-in.
+    (
+        "and-order-with-two-lets-named-like-an-alias",
+        "alias database abs = database('d'); let abs = 5; T | where abs(x) == 2 and toscalar(macro-expand EG as X (let f = () { let abs = () { 1 }; T | where a == abs() }; f())) == 1",
+        "alias database abs = database('d'); let abs = 5; T | where toscalar(macro-expand EG as X (let f = () { let abs = () { 1 }; T | where a == abs() }; f())) == 1 and abs(x) == 2",
+    ),
+    (
+        "macro-expand-body-let-rename",
+        "macro-expand EG as X (let b = 1; T | where a == b)",
+        "macro-expand EG as X (let c = 1; T | where a == c)",
+    ),
+    # The body `let`'s own right-hand side still reads the parameter.
+    (
+        "macro-expand-body-let-that-hides-a-parameter-rename",
+        "let f = (p:long) { macro-expand EG as X (let p = p; T | where a == p) }; f(1)",
+        "let f = (p:long) { macro-expand EG as X (let q = p; T | where a == q) }; f(1)",
+    ),
+    (
+        "macro-expand-entity-reads-the-outer-let",
+        "let b = 1; macro-expand entity_group [database(b)] as X (let b = 3; T)",
+        "let c = 1; macro-expand entity_group [database(c)] as X (let b = 3; T)",
+    ),
+    # The outer `let` is read again after the operator, where the body's ends.
+    (
+        "macro-expand-body-let-ends-with-the-operator",
+        "let b = 1; macro-expand EG as X (let b = 2; T); T | where a == b",
+        "let c = 1; macro-expand EG as X (let b = 2; T); T | where a == c",
+    ),
+    # The parameter is read again after the operator, where the alias has ended.
+    (
+        "macro-expand-alias-ends-with-the-operator",
+        "let X = 1; let f = (X:long) { let y = toscalar(macro-expand EG as X (X.T | count)); T | where a == X }; T",
+        "let X = 1; let f = (Z:long) { let y = toscalar(macro-expand EG as X (X.T | count)); T | where a == Z }; T",
+    ),
+    (
+        "macro-expand-entity-parameter-rename",
+        "let f = (X:string) { macro-expand entity_group [database(X)] as X (X.T) }; T",
+        "let f = (Z:string) { macro-expand entity_group [database(Z)] as X (X.T) }; T",
+    ),
     ("whitespace", "T | where a == 1", "T\n| where a==1"),
     ("trailing-comment", "T | where a == 1", "T | where a == 1 // note"),
     ("redundant-parens", "T | where a == 1", "T | where (a == 1)"),

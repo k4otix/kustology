@@ -20,6 +20,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import json
+from collections.abc import Iterator
 from typing import Any
 
 from pydantic import BaseModel
@@ -40,11 +41,13 @@ from .expr import (
     TypedNameDecl,
 )
 from .query import (
+    AliasStmt,
     FilterOp,
     FuncCallSource,
     LetBinding,
     LetFunction,
     LetRef,
+    MacroExpandOp,
     PatternMatch,
     Pipeline,
     QueryIR,
@@ -419,9 +422,9 @@ def _follows_a_dot(node: BaseModel, field_name: str, index: int) -> bool:
     """Whether item ``index`` of ``node.field_name`` is written after a dot.
 
     A name after a dot belongs to what precedes it, so no ``let`` binds it.
-    The first ``scope`` entry is the head of its path, and can be a local
-    function (``toscalar(f().a)``), unless ``cluster`` or ``database`` came
-    before it.
+    The first ``scope`` entry is the head of its path, and can be a local name
+    (``a.T``) or a local function (``f().T``), unless ``cluster`` or
+    ``database`` came before it.
     """
     if isinstance(node, PathExpr):
         return field_name == "selector"
@@ -430,8 +433,28 @@ def _follows_a_dot(node: BaseModel, field_name: str, index: int) -> bool:
     return False
 
 
-def _canonicalize_let_names(ir: QueryIR) -> None:
+def _macro_body(op: MacroExpandOp) -> list[BaseModel]:
+    """Return every statement of a ``macro-expand`` body, in source order.
+
+    Hand-built IR can have no real spans. The sort is stable, so its statements
+    keep the order of this list, which puts the tabular ones in body order.
+    """
+    items: list[BaseModel] = [*op.body_lets, *op.body_statements]
+    if op.pipeline is not None:
+        items.append(op.pipeline)
+    items.extend(op.additional_pipelines)
+
+    def start(item: BaseModel) -> int:
+        span = span_of(item)
+        return span.text_start if span is not None else 0
+
+    return sorted(items, key=start)
+
+
+def _canonicalize_let_names(ir: QueryIR, macro_bodies: dict[int, list[BaseModel]]) -> None:
     """Rename every ``let`` binding to ``$let<i>`` and every function parameter to ``$param<i>``.
+
+    A name that an ``alias database`` shares is kept after the number, as ``$let0.A``.
 
     Renaming follows scope-walk order and runs on the hash's deep copy only. A
     ``let`` name is a local label with no meaning outside the query, so
@@ -458,7 +481,9 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
     outside the braces. A ``declare pattern`` arm's body is the same construct
     reached by a different route (a ``FunctionBody`` owned by a
     :class:`~kustology.ir.query.PatternMatch`) and opens a child scope the same
-    way.
+    way. So does a ``macro-expand`` body, where a statement can come before a
+    ``let``. ``macro_bodies`` holds each body in source order, by the ``id`` of
+    its operator, because the spans that give the order are cleared by now.
 
     A call site is a reference when the binding is a function, so
     ``let f = () { … }; f()`` renames through ``visible`` like any other
@@ -522,7 +547,7 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
     # The early-out has to account for ``statements`` as well as bindings: a
     # ``declare pattern`` arm can declare a ``let`` of its own while the query
     # declares none, and that name is as much a local label as a top-level one.
-    if not ir.let_bindings and not ir.statements:
+    if not ir.let_bindings and not ir.statements and not macro_bodies:
         return
     counter = itertools.count()
     param_counter = itertools.count()
@@ -535,6 +560,17 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
     # -- ``let f = () { … }; let f = 5;`` leaves ``visible["f"]`` pointing at
     # the scalar's canonical name, which is not in here.
     function_lets: set[str] = set()
+    alias_names = {alias.name for alias in find_all(ir, AliasStmt)}
+
+    def canonical_name(prefix: str, numbers: Iterator[int], written: str) -> str:
+        """Return ``$let<i>`` or ``$param<i>``, plus the name if an alias shares it.
+
+        The bundled binder does not resolve ``alias database``, so it cannot
+        say whether ``A.T`` reads the alias or a local ``A``. The digest keeps
+        the name, as ``$let0.A``, to show which local shares it.
+        """
+        name = f"{prefix}{next(numbers)}"
+        return f"{name}.{written}" if written in alias_names else name
 
     def rename(node: BaseModel, visible: dict[str, str], dotted: bool = False) -> None:
         """Rewrite every reference under ``node`` against ``visible``.
@@ -570,6 +606,16 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
                 rename(node.path_value, visible)
             canon_body(node, [], visible)
             return
+        if isinstance(node, MacroExpandOp):
+            for entity in node.entities:
+                rename(entity, visible)
+            body_visible = dict(visible)
+            for item in macro_bodies[id(node)]:
+                if isinstance(item, LetBinding):
+                    canon_scope([item], body_visible)
+                else:
+                    rename(item, body_visible)
+            return
         if dotted or (isinstance(node, FuncCallSource) and _is_qualified(node)):
             pass
         elif isinstance(node, _LET_NAME_MODELS) and not isinstance(node, LetBinding):
@@ -593,7 +639,7 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
             # The right-hand side is resolved *before* this binding enters
             # scope, so a self-reference names whatever it named to the parser.
             rename(binding, visible)
-            canonical = f"$let{next(counter)}"
+            canonical = canonical_name("$let", counter, written)
             visible[written] = canonical
             if binding.rhs_function is not None:
                 function_lets.add(canonical)
@@ -648,7 +694,7 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
         map, so the last declaration of a duplicated name wins, the rule a
         shadowing redeclaration follows everywhere else.
         """
-        canonical = [f"$param{next(param_counter)}" for _ in decls]
+        canonical = [canonical_name("$param", param_counter, d.name) for d in decls]
         param_map = dict(zip((d.name for d in decls), canonical, strict=True))
         for decl, name in zip(decls, canonical, strict=True):
             object.__setattr__(decl, "name", name)
@@ -664,8 +710,15 @@ def _canonicalize_let_names(ir: QueryIR) -> None:
         if not param_map:
             return
         selectors = {id(path.selector) for path in find_all(node, PathExpr)}
+        # A ``macro-expand`` alias hides a parameter of the same name everywhere
+        # but in ``entities``, which the query writes outside the alias's scope.
+        hidden: set[tuple[int, str]] = set()
+        for op in find_all(node, MacroExpandOp):
+            if op.alias in param_map:
+                group = {id(sub) for entity in op.entities for sub in walk(entity)}
+                hidden |= {(id(sub), op.alias) for sub in walk(op) if id(sub) not in group}
         for sub in walk(node):
-            if not isinstance(sub, _PARAM_NAME_MODELS):
+            if not isinstance(sub, _PARAM_NAME_MODELS) or (id(sub), sub.name) in hidden:
                 continue
             if sub.name not in param_map:
                 continue
@@ -865,6 +918,7 @@ def _canonicalize(node: BaseModel, *, spans: dict[int, Span | None] | None = Non
         for n in walk(canonical):
             if not isinstance(n, Span):
                 spans[id(n)] = span_of(n)
+    macro_bodies = {id(op): _macro_body(op) for op in find_all(canonical, MacroExpandOp)}
     _clear_volatile(canonical)
     if isinstance(canonical, QueryIR):
         # Must run before ``_sort_commutative``: renaming changes the JSON sort
@@ -872,7 +926,7 @@ def _canonicalize(node: BaseModel, *, spans: dict[int, Span | None] | None = Non
         # sorted-then-renamed, two spellings of the same query order
         # differently and split. The rename recurses into every ``LetFunction``
         # scope, so a function body's references are canonical by then too.
-        _canonicalize_let_names(canonical)
+        _canonicalize_let_names(canonical, macro_bodies)
     # After ``_clear_volatile``, so the sort key cannot see a span offset.
     _sort_commutative(canonical)
     return canonical

@@ -80,6 +80,7 @@ from .expr import (
     Not,
     Or,
     PathExpr,
+    QualifierName,
     RegexMatch,
     SetMembership,
     StarExpr,
@@ -608,8 +609,8 @@ class IRBuilder:
         self._let_names: set[str] = set()
         # Names bound by the parameters of the function declaration being
         # visited, empty everywhere else. A parameter shadows a same-named
-        # ``let`` for the length of the body, so both reading sites subtract
-        # this set from ``_let_names``. :meth:`_visit_function_declaration`
+        # ``let`` for the length of the body, so the reading sites check this
+        # set as well as ``_let_names``. :meth:`_visit_function_declaration`
         # saves and restores both.
         self._param_names: set[str] = set()
         # Names the enclosing operator declared as a scope: a ``scan`` step
@@ -1265,8 +1266,8 @@ class IRBuilder:
                 return
 
             if kind == "PathExpression" and isinstance(source, UnknownSource):
-                # `cluster("c").database("d").T` / `database("d").T` /
-                # `database("d").*`. The qualifiers are part of what the query
+                # `cluster("c").database("d").T` / `database("d").*` / `A.T`.
+                # The steps before the last are part of what the query
                 # reads, so they ride on the TableRef, or on the
                 # FuncCallSource when the path ends in a call.
                 qualified = path_table_name(n)
@@ -1274,9 +1275,8 @@ class IRBuilder:
                     source = self._visit_table_ref(n)
                     return
                 call = n.Selector
-                heads = path_heads(n)
-                if heads and str(type(call).__name__) == "FunctionCallExpression":
-                    source = self._read_call_source(n, call, heads)
+                if str(type(call).__name__) == "FunctionCallExpression":
+                    source = self._read_call_source(n, call, path_heads(n))
                     return
 
             if kind == "FunctionCallExpression":
@@ -1443,24 +1443,40 @@ class IRBuilder:
         return source
 
     def _read_qualifiers(self, heads: list[Any]) -> dict[str, Any]:
-        """Sort a path's qualifying calls into ``cluster``, ``database`` and ``scope``.
+        """Sort a path's steps into ``cluster``, ``database`` and ``scope``.
 
-        A repeated ``cluster`` or ``database`` goes to ``scope`` too, so
-        neither one is lost.
+        ``cluster`` and ``database`` take the literal calls that start the
+        path. From the first other step on, everything goes to ``scope``, so
+        its order is the order written: ``f().database('d').T`` reads a table
+        through a local ``f``, and ``database('d').f().T`` calls a stored one.
+
+        Only the first step can name a ``let`` or a parameter. It keeps the
+        node such a reference has elsewhere, which is what the ``semantic_hash``
+        rename reaches. Every other name is a :class:`QualifierName`.
         """
         fields: dict[str, Any] = {}
-        scope: list[FuncCall] = []
-        for head in heads:
+        scope: list[AnyExpr] = []
+        for i, head in enumerate(heads):
             native = qualifier_argument(head)
-            if native is not None and native[0] not in fields:
+            if native is not None and not scope and native[0] not in fields:
                 fields[native[0]] = native[1]
                 continue
-            name, args = self._read_func_call(head, prefer_symbol=False)
-            call = FuncCall(
-                name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(head),
-            )
-            map_semantic_info(head, call)
-            scope.append(call)
+            kind = str(type(head).__name__)
+            if kind == "FunctionCallExpression":
+                name, args = self._read_func_call(head, prefer_symbol=False)
+                call = FuncCall(
+                    name=name, args=args, is_time_func=_is_time_func_name(name), span=to_span(head),
+                )
+                map_semantic_info(head, call)
+                scope.append(call)
+                continue
+            if kind == "NameReference":
+                name = visit_name(head.Name)
+                is_local = name in self._param_names or name in self._let_names
+                if i > 0 or not is_local:
+                    scope.append(QualifierName(name=name, span=to_span(head)))
+                    continue
+            scope.append(self._visit_expr(head))
         return {**fields, "scope": scope}
 
     def _read_func_call(
@@ -2552,10 +2568,14 @@ class IRBuilder:
         loop reads the whole list, so a ``let`` or a ``set`` a query writes
         after the tail is kept: the top-level sweeps skip it, because
         :meth:`_is_a_top_level_statement` excludes a ``MacroExpandOperator``
-        ancestor. ``_let_names`` is saved before the loop and restored in
-        ``finally``, so a name a body ``let`` binds does not survive the
-        operator — the same restore :meth:`_visit_function_body` does around
-        a ``let``-function's body.
+        ancestor.
+
+        The alias hides an outer ``let`` or parameter of the same name, so it
+        leaves ``_let_names`` and ``_param_names`` for the length of the body.
+        A body ``let`` hides a parameter from the next statement on.
+        Both sets are restored in ``finally``, so a name a body ``let`` binds does
+        not survive the operator — the same restore
+        :meth:`_visit_function_body` does around a ``let``-function's body.
         """
         # Kusto's error recovery has two ways of saying the ``as`` name is
         # not there: ``macro-expand EG`` leaves ``ScopeReferenceName``
@@ -2584,7 +2604,9 @@ class IRBuilder:
         body_lets: list[LetBinding] = []
         body_statements: list[AnyStatement] = []
         statements = getattr(node, "StatementList", None)
-        saved_lets = set(self._let_names)
+        saved_lets, saved_params = self._let_names, self._param_names
+        self._let_names = saved_lets - {alias}
+        self._param_names = saved_params - {alias}
         try:
             if statements is not None and statements.Count > 0:
                 for stmt in _iter_elements(statements):
@@ -2599,6 +2621,7 @@ class IRBuilder:
                         binding = self._visit_let_statement(stmt)
                         body_lets.append(binding)
                         self._let_names.add(binding.name)
+                        self._param_names.discard(binding.name)
                     elif net_kind == "ExpressionStatement":
                         pipeline = self._visit_pipeline(stmt.Expression)
                         if inner is None:
@@ -2618,7 +2641,7 @@ class IRBuilder:
                     elif net_kind == "RestrictStatement":
                         body_statements.append(self._visit_restrict_statement(stmt))
         finally:
-            self._let_names = saved_lets
+            self._let_names, self._param_names = saved_lets, saved_params
 
         return MacroExpandOp(
             entity_group_name=entity_group_name,
@@ -2839,17 +2862,19 @@ class IRBuilder:
                         join_side=side,
                         span=span,
                     )
-                else:
-                    res = PathExpr(
-                        expression=self._visit_expr(expr_node),
-                        selector=self._visit_expr(sel_node),
-                        span=span,
+            if res is None:
+                selector = self._visit_expr(sel_node)
+                if isinstance(selector, (LetValueRef, GraphElementRef)):
+                    # A name after a dot belongs to what precedes it, so a
+                    # ``let`` or graph element that shares it does not bind it.
+                    selector = ColumnRef(
+                        name=selector.name,
+                        span=selector.span,
+                        result_type=selector.result_type,
+                        result_type_inner=selector.result_type_inner,
                     )
-            else:
                 res = PathExpr(
-                    expression=self._visit_expr(expr_node),
-                    selector=self._visit_expr(sel_node),
-                    span=span,
+                    expression=self._visit_expr(expr_node), selector=selector, span=span,
                 )
 
         elif kind == "ElementExpression":

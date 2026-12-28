@@ -579,3 +579,8 @@ def test_the_null_flag_strip_still_fires_on_an_arithmetic_binop():
     assert dumped["op"] == "+"
     assert "polarity" not in dumped
     assert "case_sensitive" not in dumped
+
+
+def test_a_qualifier_name_drops_the_canonical_form():
+    source = to_llm_dict(IRBuilder().build("A.T | count"))["main_pipeline"]["source"]
+    assert source.get("scope") == [{"kind": "qualifier_name", "name": "A"}]

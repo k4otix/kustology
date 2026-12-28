@@ -155,16 +155,17 @@ against it before discovering it never fills.
 
 **A new IR expression** (for example a new literal kind or operator shape):
 
-0. If what you are adding is a **name**, check the three that already
-   exist before adding a fourth. A `let`-bound scalar in expression
+0. If what you are adding is a **name**, check the ones that already
+   exist before adding another. A `let`-bound scalar in expression
    position is a `LetValueRef` (`let n = 5; T | where a > n`), a
-   `let`-bound table in source position is a `LetRef`, and a row-scope
-   name is a `ColumnRef`. `LetValueRef` is the pattern to copy for any
+   `let`-bound table in source position is a `LetRef`, a name before a
+   dot in a source is a `QualifierName` (`A.T`), and a row-scope name is a
+   `ColumnRef`. `LetValueRef` is the pattern to copy for any
    name that is neither a table nor a column: it is *not* a
    `ColumnRef` subclass, because the binder places columns by
    `isinstance` and a subclass would inherit the resolution the node
-   exists to prevent. Which of the three a name becomes is decided in
-   `IRBuilder` from the `let` statements alone, without the binder, so
+   exists to prevent. Which of them a name becomes is decided in
+   `IRBuilder` from the query text alone, without the binder, so
    the classification — and therefore `semantic_hash` — does not depend
    on whether a schema was passed.
 1. Add the model in `src/kustology/ir/expr.py` (or reuse `LiteralExpr` if

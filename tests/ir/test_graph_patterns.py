@@ -204,3 +204,8 @@ def test_a_qualified_element_name_does_not_leak_into_a_nested_pipeline():
     assert [(c.name, c.qualifier) for c in find_all(inner, ColumnRef)] == [
         ("n", None), ("p", None),
     ]
+
+
+def test_a_property_named_like_an_element_is_not_an_element_reference():
+    op = _last_op(GRAPH + "graph-match (n)-[e]->(m) where e.d.n == 1 project m")
+    assert [r.name for r in find_all(op, GraphElementRef)] == ["m"]

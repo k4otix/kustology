@@ -62,6 +62,7 @@ from .expr import (
     GraphElementRef,
     LetValueRef,
     LiteralExpr,
+    QualifierName,
     SetMembership,
 )
 
@@ -169,13 +170,13 @@ def _drop_redundant_canonical_form(out: dict[str, Any], cls: type) -> None:
     bound node canonicalizes to ``"prefix.name"``, which restates the
     surrounding ``qualifier`` or ``table`` field, so that form drops too.
     A qualified node carries no ``table``, so at most one of the two is set.
-    ``LetValueRef`` and ``GraphElementRef`` are the same shape with neither
-    field to qualify them.
+    ``LetValueRef``, ``GraphElementRef`` and ``QualifierName`` are the same
+    shape with neither field to qualify them.
     """
     cf = out.get("canonical_form")
     if cf is None:
         return
-    if issubclass(cls, (ColumnRef, LetValueRef, GraphElementRef)):
+    if issubclass(cls, (ColumnRef, LetValueRef, GraphElementRef, QualifierName)):
         col_name = out.get("name")
         prefix = out.get("qualifier") or out.get("table")
         if cf == col_name or (prefix and cf == f"{prefix}.{col_name}"):

@@ -129,3 +129,19 @@ def test_a_deep_copy_of_an_ir_shares_its_spans():
     assert copied is not ir
     assert copied.main_pipeline.operators[0] is not ir.main_pipeline.operators[0]
     assert copied.main_pipeline.operators[0].span is ir.main_pipeline.operators[0].span
+
+
+def test_a_macro_expand_body_hashes_alike_without_source_offsets():
+    """Hand-built IR has no real spans, so the hash must not need them to
+    number the ``let``s of two body statements."""
+    ir = parse(
+        "macro-expand EG as X ("
+        "macro-expand EH as Y (let a = 1; T | where x == a); "
+        "macro-expand EH as Y (let b = 2; U | where x == b))",
+    ).to_ir()
+    unplaced = ir.model_copy(deep=True)
+    for node in walk(unplaced):
+        if "span" in type(node).model_fields:
+            object.__setattr__(node, "span", Span(text_start=0, width=0))
+
+    assert compute_semantic_hash(unplaced) == compute_semantic_hash(ir)

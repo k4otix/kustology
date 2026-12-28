@@ -39,6 +39,7 @@ from .expr import (  # noqa: F401 — names referenced via forward refs
     Not,
     Or,
     PathExpr,
+    QualifierName,
     RegexMatch,
     SetMembership,
     StarExpr,
@@ -189,15 +190,20 @@ class TableRef(BaseModel):
     ``database`` and ``cluster`` hold the qualifiers the query stated.
     ``database('d1').T`` and ``database('d2').T`` read two different tables,
     so folding the qualifiers away would give them one node and one
-    ``semantic_hash``. Each holds a single string literal. ``scope`` holds
-    every other call that qualifies the name, in source order:
-    ``workspace('w').T``, ``database(d).T`` with a variable, and
-    ``database().T``, which names the current database.
+    ``semantic_hash``. Each holds a single string literal, and only a call
+    that starts the path fills one. From the first other step on, every step
+    goes to ``scope``, in source order: the call in ``workspace('w').T``, in
+    ``database(d).T`` with a variable, and in ``database().T``, which names
+    the current database, or the name in ``A.T``. So ``c.database('d').T``
+    holds ``c`` and ``database('d')`` in ``scope`` and leaves ``database``
+    unset.
 
     An entry in ``scope`` is not always a remote source. A ``declare pattern``
-    call (``P('x').['y']``) and a property read off a call inside
-    ``toscalar(f().a)`` lower the same way. Entries are ordinary ``FuncCall``
-    nodes, so ``find_all(ir, FuncCall)`` reaches them.
+    call (``P('x').['y']``) and a property read inside ``toscalar(f().a)`` or
+    ``toscalar(d['x'].a)`` lower the same way. A call is an ordinary
+    ``FuncCall``, so ``find_all(ir, FuncCall)`` reaches it. A name is a
+    :class:`~kustology.ir.expr.QualifierName`, unless it is the path's first
+    step and a ``let`` or a function parameter binds it.
 
     ``is_wildcard`` marks a pattern: ``union T*`` matches a set of tables, and
     without the flag it is indistinguishable from a literal table called
@@ -209,7 +215,7 @@ class TableRef(BaseModel):
     name: str
     database: str | None = None
     cluster: str | None = None
-    scope: list[FuncCall] = []
+    scope: list[AnyExpr] = []
     is_wildcard: bool = False
     span: Span
 
@@ -301,7 +307,7 @@ class FuncCallSource(BaseModel):
     args: list[AnyExpr] = []
     database: str | None = None
     cluster: str | None = None
-    scope: list[FuncCall] = []
+    scope: list[AnyExpr] = []
     # Microsoft's ``ResultType`` for the call, closed symbols only, the same
     # contract ``Pipeline.result_schema`` carries: ``None`` on an unbound parse
     # and whenever the declared return is open. Volatile: see
@@ -1208,7 +1214,8 @@ class MacroExpandOp(Operator):
     rather than text, so a cluster or database name in one reaches
     ``find_all``.
 
-    ``alias`` is the ``as X`` name. The body's first tabular statement is a
+    ``alias`` is the ``as X`` name. In the body it hides an outer ``let`` or
+    function parameter of the same name. The body's first tabular statement is a
     real :class:`Pipeline` on ``pipeline`` and every later one lands on
     ``additional_pipelines``, the split :class:`QueryIR` makes over the
     top-level query's own statement list. A ``let`` written anywhere in the

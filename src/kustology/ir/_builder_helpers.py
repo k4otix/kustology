@@ -228,8 +228,8 @@ def path_table_name(node: Any) -> tuple[str, bool] | None:
     """Read the name a ``PathExpression`` ends in, as ``(name, is_wildcard)``.
 
     ``None`` when the node is not a path ending in a name. A plain dotted path
-    (``A.B.T``) yields its trailing name; :func:`path_heads` reads the calls
-    before it.
+    (``A.B.T``) yields its trailing name; :func:`path_heads` reads the
+    steps before it.
     """
     if str(type(node).__name__) != "PathExpression":
         return None
@@ -241,22 +241,24 @@ def path_table_name(node: Any) -> tuple[str, bool] | None:
 
 
 def path_heads(node: Any) -> list[Any]:
-    """Return the calls qualifying a path's last segment, in source order.
+    """Return the steps before a path's last segment, in source order.
 
     ``cluster("c").database("d").T`` nests left-associatively: the outer
     ``PathExpression``'s ``Expression`` is itself a ``PathExpression`` whose
-    ``Selector`` is the ``database(...)`` call. The qualifiers sit at no fixed
-    position, so walking that left spine is what collects them. Names on the
-    spine (``A`` in ``A.T``) are not calls and are left out.
+    ``Selector`` is the ``database(...)`` call. Walking that left spine
+    collects the steps. A step is a call, a name (``A`` in ``A.T``) or any
+    other expression (``d['x']``). Parentheses around one are dropped.
     """
     heads: list[Any] = []
     left = getattr(node, "Expression", None)
     while left is not None:
-        is_path = str(type(left).__name__) == "PathExpression"
-        call = getattr(left, "Selector", None) if is_path else left
-        if str(type(call).__name__) == "FunctionCallExpression":
-            heads.append(call)
-        left = getattr(left, "Expression", None) if is_path else None
+        kind = str(type(left).__name__)
+        if kind == "ParenthesizedExpression":
+            left = left.Expression
+            continue
+        is_path = kind == "PathExpression"
+        heads.append(left.Selector if is_path else left)
+        left = left.Expression if is_path else None
     return heads[::-1]
 
 
